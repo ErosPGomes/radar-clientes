@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radar de Clientes — Cross Design Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Hanken+Grotesk:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- ░░ Cabeçalho ░░ -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="sonar"><span class="sonar-dot"></span></span>
+      <span class="brand-name">Radar<span class="brand-thin"> de Clientes</span></span>
+      <span class="brand-studio">Cross Design Studio</span>
+    </div>
+    <div class="topbar-actions">
+      <div class="stat" title="Total de leads na base">
+        <span class="stat-num" id="stat-total">0</span>
+        <span class="stat-label">leads</span>
+      </div>
+      <div class="stat stat-hot" title="Melhores oportunidades: sem site algum">
+        <span class="stat-num" id="stat-semsite">0</span>
+        <span class="stat-label">sem site</span>
+      </div>
+      <div class="stat" title="Já contatados">
+        <span class="stat-num" id="stat-contatados">0</span>
+        <span class="stat-label">contatados</span>
+      </div>
+      <button class="btn btn-ghost" id="btn-config" title="Chave da API e mensagem padrão">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Config</span>
+      </button>
+      <button class="btn btn-line" id="btn-export" title="Baixar todos os leads em planilha">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>CSV</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- ░░ Console de busca ░░ -->
+    <section class="console">
+      <div class="console-glow" aria-hidden="true"></div>
+      <form id="form-busca" class="console-form">
+        <div class="field field-grow">
+          <label for="nicho">Nicho / segmento</label>
+          <input id="nicho" name="nicho" placeholder="restaurantes, clínicas, advocacia, pet shop…" autocomplete="off" required />
+        </div>
+        <div class="field field-grow">
+          <label for="cidade">Cidade</label>
+          <input id="cidade" name="cidade" placeholder="Ex.: Belo Horizonte, MG" autocomplete="off" required />
+        </div>
+        <button type="submit" class="btn btn-signal" id="btn-buscar">
+          <span class="btn-radar" aria-hidden="true"></span>
+          <span class="btn-buscar-label">Buscar clientes</span>
+        </button>
+      </div>
+
+      <button type="button" class="adv-toggle" id="adv-toggle" aria-expanded="false">
+        <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+        Filtros avançados
+      </button>
+
+      <div class="adv" id="adv" hidden>
+        <div class="field field-sm">
+          <label for="minRating">Nota mínima</label>
+          <input id="minRating" name="minRating" type="number" step="0.1" min="0" max="5" value="4.8" />
+        </div>
+        <div class="field field-sm">
+          <label for="minReviews">Avaliações mín.</label>
+          <input id="minReviews" name="minReviews" type="number" step="10" min="0" value="300" />
+        </div>
+        <div class="field field-sm">
+          <label for="paginas">Páginas (20/pág)</label>
+          <input id="paginas" name="paginas" type="number" min="1" max="5" value="2" />
+        </div>
+        <label class="check">
+          <input type="checkbox" id="buscarEmails" checked />
+          <span>Caçar e-mails</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="incluirOk" />
+          <span>Incluir sites OK</span>
+        </label>
+      </div>
+      </form>
+      <div class="console-hint" id="console-hint"></div>
+    </section>
+
+    <!-- ░░ Barra de filtros de resultado ░░ -->
+    <section class="toolbar" id="toolbar" hidden>
+      <div class="chips" id="chips"></div>
+      <div class="toolbar-right">
+        <input type="search" id="search" class="search-input" placeholder="Filtrar por nome…" />
+        <select id="sort" class="select-mini">
+          <option value="oportunidade">Ordenar: oportunidade</option>
+          <option value="avaliacoes">Mais avaliações</option>
+          <option value="nota">Maior nota</option>
+          <option value="nome">Nome (A–Z)</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- ░░ Resultados ░░ -->
+    <section id="resultados" class="grid-leads"></section>
+
+    <!-- ░░ Estado vazio ░░ -->
+    <section id="vazio" class="empty">
+      <div class="empty-radar" aria-hidden="true">
+        <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+        <span class="sweep"></span>
+        <span class="blip blip-1"></span><span class="blip blip-2"></span><span class="blip blip-3"></span>
+      </div>
+      <h2 class="empty-title">Nenhum lead no radar ainda</h2>
+      <p class="empty-sub">Escolha um <strong>nicho</strong> e uma <strong>cidade</strong> acima. O radar varre o Google, filtra as PMEs mais bem avaliadas e destaca quem <strong>não tem site</strong> ou está com <strong>site fraco</strong> — os melhores clientes para você.</p>
+      <p class="empty-note" id="empty-note"></p>
+    </section>
+  </main>
+
+  <!-- ░░ Modal de configuração ░░ -->
+  <div class="modal-backdrop" id="modal-config" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cfg-title">
+      <button class="modal-x" id="cfg-close" aria-label="Fechar">✕</button>
+      <h2 id="cfg-title" class="modal-title">Configurações</h2>
+
+      <div class="cfg-block">
+        <label for="cfg-key">Chave da Serper API</label>
+        <input id="cfg-key" type="password" placeholder="cole aqui sua chave (fica só no seu computador)" autocomplete="off" />
+        <p class="cfg-help">Crie grátis em <a href="https://serper.dev" target="_blank" rel="noopener">serper.dev</a> (2.500 buscas grátis). <span id="cfg-key-status"></span></p>
+      </div>
+
+      <div class="cfg-block">
+        <label for="cfg-template">Mensagem padrão do WhatsApp</label>
+        <textarea id="cfg-template" rows="6"></textarea>
+        <p class="cfg-help">Variáveis: <code>{empresa}</code> · <code>{nota}</code> · <code>{avaliacoes}</code> · <code>{cidade}</code></p>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="cfg-cancel">Cancelar</button>
+        <button class="btn btn-signal" id="cfg-save">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ░░ Overlay de varredura ░░ -->
+  <div class="scan-overlay" id="scan-overlay" hidden>
+    <div class="scan-radar">
+      <span class="scan-ring"></span><span class="scan-ring"></span>
+      <span class="scan-sweep"></span>
+    </div>
+    <p class="scan-text" id="scan-text">Varrendo o Google…</p>
+    <p class="scan-sub" id="scan-sub"></p>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <template id="tpl-lead">
+    <article class="lead" data-id="">
+      <div class="lead-rank"></div>
+      <header class="lead-head">
+        <div class="lead-id">
+          <h3 class="lead-name"></h3>
+          <p class="lead-cat"></p>
+        </div>
+        <div class="lead-score">
+          <span class="lead-stars"></span>
+          <span class="lead-reviews"></span>
+        </div>
+      </header>
+
+      <div class="lead-badge"></div>
+
+      <ul class="lead-signals"></ul>
+
+      <div class="lead-contact">
+        <a class="pill pill-wpp" target="_blank" rel="noopener" hidden>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M17.5 14.4c-.3-.2-1.7-.9-2-1-.3-.1-.5-.1-.6.2-.2.3-.7.9-.8 1-.2.2-.3.2-.6.1-.3-.2-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.5-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.6-1.5-.9-2-.2-.5-.4-.5-.6-.5h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s1 2.5 1.1 2.7c.1.2 1.9 3 4.7 4.2.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.5-.1 1.7-.7 1.9-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3zM12 2a10 10 0 0 0-8.5 15.3L2 22l4.8-1.5A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-2.9.9.9-2.8-.2-.3A8 8 0 1 1 12 20z"/></svg>
+          WhatsApp
+        </a>
+        <a class="pill pill-tel" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.6A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.4-1.2a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>
+          <span class="pill-tel-num"></span>
+        </a>
+        <button class="pill pill-mail" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
+          <span class="pill-mail-addr"></span>
+        </button>
+        <a class="pill pill-site" target="_blank" rel="noopener" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></svg>
+          Ver site
+        </a>
+      </div>
+
+      <footer class="lead-foot">
+        <select class="lead-status"></select>
+        <button class="lead-note-btn" title="Anotações">✎ nota</button>
+        <button class="lead-del" title="Remover lead">🗑</button>
+      </footer>
+      <textarea class="lead-note" placeholder="Anotações sobre este contato…" hidden></textarea>
+    </article>
+  </template>
+
+  <script src="/app.js"></script>
+</body>
+</html>

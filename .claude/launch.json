@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "radar",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server.js"],
+      "port": 3010
+    },
+    {
+      "name": "radar-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["serve-web.js"],
+      "port": 3020
+    }
+  ]
+}

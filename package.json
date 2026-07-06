@@ -1,0 +1,13 @@
+{
+  "name": "radar-clientes",
+  "version": "1.0.0",
+  "description": "Radar de Clientes — prospecção automática de PMEs bem avaliadas sem site (ou com site desatualizado)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node scripts/gravar-demo.mjs"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

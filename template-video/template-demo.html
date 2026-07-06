@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Template Vídeo Demo — Cross Design Studio</title>
+  <meta name="hz:slide-selector" content=".slide" />
+  <meta name="hz:canvas-width" content="1080" />
+  <meta name="hz:canvas-height" content="1920" />
+  <link rel="stylesheet" href="https://use.typekit.net/vrf2mjz.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      display: flex; flex-direction: column; align-items: center; gap: 48px;
+      padding: 48px; background: #2b2620;
+    }
+
+    .slide {
+      position: relative; width: 1080px; height: 1920px; overflow: hidden;
+      background:
+        radial-gradient(1100px 900px at 78% 8%, #2c2114 0%, rgba(44,33,20,0) 62%),
+        radial-gradient(900px 800px at 5% 100%, #21170f 0%, rgba(33,23,15,0) 55%),
+        #14110d;
+      color: #f4ede0;
+      display: flex; flex-direction: column;
+      padding: 130px 96px;
+      font-family: "acumin-pro", sans-serif;
+    }
+
+    /* faixa de sinal no topo */
+    .signal-bar { position: absolute; top: 0; left: 0; width: 100%; height: 10px; background: #ff5b38; }
+
+    /* marca */
+    .kicker {
+      font-family: "bebas-neue-v14-deprecated", sans-serif; font-weight: 400;
+      font-size: 34px; letter-spacing: 8px; color: #948a78; text-transform: uppercase;
+    }
+    .kicker .hot { color: #ff5b38; }
+
+    .display {
+      font-family: "utopia-std-headline", serif; font-weight: 900;
+      line-height: 0.98; letter-spacing: -1px; color: #f4ede0;
+    }
+    .lead { font-family: "acumin-pro", sans-serif; font-weight: 400; color: #c9bfae; }
+    .placeholder { color: #ff5b38; }
+
+    /* dot de radar */
+    .dot { width: 26px; height: 26px; border-radius: 50%; background: #ff5b38; box-shadow: 0 0 30px #ff5b38; }
+
+    .brand-foot {
+      position: absolute; left: 96px; bottom: 96px;
+      font-family: "bebas-neue-v14-deprecated", sans-serif; font-size: 32px;
+      letter-spacing: 6px; color: #6b6353; text-transform: uppercase;
+    }
+    .page-tag {
+      position: absolute; right: 96px; bottom: 96px;
+      font-family: "acumin-pro", sans-serif; font-weight: 700; font-size: 26px; color: #43392d;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ═══ CENA 1 — Abertura ═══ -->
+  <section class="slide" data-canvas-width="1080" data-canvas-height="1920">
+    <div class="signal-bar"></div>
+    <div style="display:flex; align-items:center; gap:22px;">
+      <span class="dot"></span>
+      <span class="kicker">Cross Design <span class="hot">Studio</span></span>
+    </div>
+
+    <div style="margin-top:auto; margin-bottom:auto;">
+      <p class="lead" style="font-size:52px; margin-bottom:34px;">Preparei uma prévia do<br/>novo site de</p>
+      <h1 class="display" style="font-size:170px;">[NOME DA<br/>EMPRESA]</h1>
+      <div style="width:180px; height:12px; background:#ff5b38; margin-top:48px;"></div>
+    </div>
+
+    <p class="lead" style="font-size:44px; color:#948a78;">Dá uma olhada 👇</p>
+    <span class="page-tag">01 / 05 · abertura</span>
+  </section>
+
+  <!-- ═══ CENA 2 — Prova social ═══ -->
+  <section class="slide" data-canvas-width="1080" data-canvas-height="1920">
+    <div class="signal-bar"></div>
+    <span class="kicker">No Google, vocês têm</span>
+
+    <div style="margin-top:auto; margin-bottom:auto;">
+      <div style="display:flex; align-items:flex-end; gap:30px;">
+        <span style="font-family:'bebas-neue-v14-deprecated',sans-serif; font-size:420px; line-height:0.8; color:#f5b13d;">4,9</span>
+        <span style="font-size:150px; color:#f5b13d; margin-bottom:60px;">★</span>
+      </div>
+      <p class="lead" style="font-size:64px; font-weight:700; color:#f4ede0; margin-top:10px;">
+        <span class="placeholder">[300+]</span> avaliações
+      </p>
+      <h2 class="display" style="font-size:104px; margin-top:70px; color:#f4ede0;">Reputação dessas<br/>merece um site<br/>à altura.</h2>
+    </div>
+    <span class="brand-foot">Cross Design Studio</span>
+    <span class="page-tag">02 / 05 · prova</span>
+  </section>
+
+  <!-- ═══ CENA 3 — O site (troque o vídeo aqui) ═══ -->
+  <section class="slide" data-canvas-width="1080" data-canvas-height="1920">
+    <div class="signal-bar"></div>
+    <span class="kicker">Seu novo site — <span class="hot">assim</span></span>
+
+    <div style="margin:auto; width:600px; height:1180px; border-radius:70px; border:8px solid #43392d; background:#0e0b08; position:relative; display:flex; align-items:center; justify-content:center; padding:40px;">
+      <!-- entalhe do celular -->
+      <div style="position:absolute; top:34px; left:50%; transform:translateX(-50%); width:180px; height:34px; border-radius:20px; background:#43392d;"></div>
+      <p style="text-align:center; font-family:'acumin-pro',sans-serif; font-weight:700; font-size:46px; line-height:1.4; color:#ff5b38;">
+        [ ARRASTE AQUI<br/>O VÍDEO DO<br/>SITE ROLANDO ]
+      </p>
+    </div>
+
+    <span class="brand-foot">Cross Design Studio</span>
+    <span class="page-tag">03 / 05 · o site</span>
+  </section>
+
+  <!-- ═══ CENA 4 — Destaques ═══ -->
+  <section class="slide" data-canvas-width="1080" data-canvas-height="1920">
+    <div class="signal-bar"></div>
+    <span class="kicker">Feito pra <span class="hot">vender</span></span>
+
+    <div style="margin-top:auto; margin-bottom:auto; display:flex; flex-direction:column; gap:70px;">
+      <div style="display:flex; align-items:center; gap:40px;">
+        <span style="font-family:'bebas-neue-v14-deprecated',sans-serif; font-size:96px; color:#ff5b38; width:90px;">01</span>
+        <span class="display" style="font-size:80px; color:#f4ede0;">Abre rápido<br/>no celular</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:40px;">
+        <span style="font-family:'bebas-neue-v14-deprecated',sans-serif; font-size:96px; color:#ff5b38; width:90px;">02</span>
+        <span class="display" style="font-size:80px; color:#f4ede0;">Botão de<br/>WhatsApp direto</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:40px;">
+        <span style="font-family:'bebas-neue-v14-deprecated',sans-serif; font-size:96px; color:#ff5b38; width:90px;">03</span>
+        <span class="display" style="font-size:80px; color:#f4ede0;">Suas avaliações<br/>em destaque</span>
+      </div>
+    </div>
+    <span class="brand-foot">Cross Design Studio</span>
+    <span class="page-tag">04 / 05 · destaques</span>
+  </section>
+
+  <!-- ═══ CENA 5 — CTA ═══ -->
+  <section class="slide" data-canvas-width="1080" data-canvas-height="1920">
+    <div class="signal-bar"></div>
+    <div style="display:flex; align-items:center; gap:22px;">
+      <span class="dot"></span>
+      <span class="kicker">Cross Design <span class="hot">Studio</span></span>
+    </div>
+
+    <div style="margin-top:auto; margin-bottom:auto;">
+      <h2 class="display" style="font-size:150px;">Gostou?</h2>
+      <p class="lead" style="font-size:66px; color:#f4ede0; margin-top:30px;">Eu finalizo o site<br/>de vocês <strong style="color:#ff5b38;">essa semana.</strong></p>
+
+      <div style="margin-top:90px; display:inline-flex; align-items:center; gap:26px; background:#25d366; color:#0e2a17; font-family:'acumin-pro',sans-serif; font-weight:700; font-size:52px; padding:38px 64px; border-radius:120px;">
+        <svg viewBox="0 0 24 24" width="58" height="58" fill="currentColor"><path d="M17.5 14.4c-.3-.2-1.7-.9-2-1-.3-.1-.5-.1-.6.2-.2.3-.7.9-.8 1-.2.2-.3.2-.6.1-.3-.2-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.5-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.6-1.5-.9-2-.2-.5-.4-.5-.6-.5h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s1 2.5 1.1 2.7c.1.2 1.9 3 4.7 4.2.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.5-.1 1.7-.7 1.9-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3zM12 2a10 10 0 0 0-8.5 15.3L2 22l4.8-1.5A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-2.9.9.9-2.8-.2-.3A8 8 0 1 1 12 20z"/></svg>
+        Chama no WhatsApp
+      </div>
+    </div>
+
+    <p class="lead" style="font-size:40px; color:#6b6353;">crossdesign.studio · @crossdesign</p>
+    <span class="page-tag">05 / 05 · chamada</span>
+  </section>
+
+</body>
+</html>
