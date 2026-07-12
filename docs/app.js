@@ -24,6 +24,7 @@ const STATUS_OPTS = [
 
 let LEADS = [];
 let FILTRO_SIT = 'TODOS';
+let FILTRO_STATUS = 'TODOS';
 let BUSCA_TXT = '';
 let ORDEM = 'oportunidade';
 let TEMPLATE = '';
@@ -47,6 +48,17 @@ async function api(action, dados = {}) {
 
 // ── utilidades ────────────────────────────────────────────────────
 function estrelas(nota) { return nota == null ? '—' : `★ ${Number(nota).toFixed(1)}`; }
+function fmtData(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+  catch { return ''; }
+}
+// Link para a ficha no Google (Meu Negócio / Maps). O id normalmente é o CID.
+function linkGoogle(lead) {
+  if (/^\d{6,}$/.test(String(lead.id))) return `https://www.google.com/maps?cid=${lead.id}`;
+  const q = [lead.empresa, lead.endereco || lead.cidade || ''].filter(Boolean).join(' ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}
 function toast(msg, erro = false) {
   const t = $('#toast');
   t.textContent = msg;
@@ -158,9 +170,36 @@ function montarChips() {
   }
 }
 
+const STATUS_CHIP = [
+  ['TODOS', 'Todos', '#948a78'],
+  ['novo', 'Novos', '#948a78'],
+  ['contatado', 'Contatados', '#f5b13d'],
+  ['respondeu', 'Responderam', '#7ff2c0'],
+  ['fechado', 'Fechados', '#25d366'],
+  ['descartado', 'Descartados', '#6b6353'],
+];
+
+function montarChipsStatus() {
+  const cont = $('#chips-status');
+  if (!cont) return;
+  const contagens = { TODOS: LEADS.length };
+  for (const [k] of STATUS_CHIP) if (k !== 'TODOS') contagens[k] = LEADS.filter((l) => (l.status || 'novo') === k).length;
+  cont.innerHTML = '<span class="chips-label">Status:</span>';
+  for (const [key, label, cor] of STATUS_CHIP) {
+    if (key !== 'TODOS' && !contagens[key]) continue;
+    const b = document.createElement('button');
+    b.className = 'chip chip-st' + (FILTRO_STATUS === key ? ' active' : '');
+    const dot = key === 'TODOS' ? '' : `<span class="dot" style="background:${cor}"></span>`;
+    b.innerHTML = `${dot}${label} <span class="chip-count">${contagens[key]}</span>`;
+    b.onclick = () => { FILTRO_STATUS = key; render(); };
+    cont.appendChild(b);
+  }
+}
+
 function leadsVisiveis() {
   let arr = LEADS.slice();
   if (FILTRO_SIT !== 'TODOS') arr = arr.filter((l) => l.situacao === FILTRO_SIT);
+  if (FILTRO_STATUS !== 'TODOS') arr = arr.filter((l) => (l.status || 'novo') === FILTRO_STATUS);
   if (BUSCA_TXT) {
     const q = BUSCA_TXT.toLowerCase();
     arr = arr.filter((l) => (l.empresa || '').toLowerCase().includes(q) || (l.categoria || '').toLowerCase().includes(q));
@@ -178,6 +217,7 @@ function leadsVisiveis() {
 function render() {
   atualizarStats();
   montarChips();
+  montarChipsStatus();
   const cont = $('#resultados');
   const vazio = $('#vazio');
   const toolbar = $('#toolbar');
@@ -206,6 +246,16 @@ function cardLead(lead, i) {
 
   $('.lead-badge', el).innerHTML =
     `<span class="badge badge-${lead.situacao}"><span class="b-dot"></span>${SITUACOES[lead.situacao]?.label || lead.situacao}</span>`;
+
+  const contatadoEl = $('.lead-contatado', el);
+  if (lead.contatado_em) {
+    contatadoEl.textContent = `📞 Contatado em ${fmtData(lead.contatado_em)}`;
+    contatadoEl.hidden = false;
+  }
+
+  const g = $('.pill-google', el);
+  g.href = linkGoogle(lead);
+  g.hidden = false;
 
   const sig = $('.lead-signals', el);
   (lead.sinais || []).slice(0, 3).forEach((s) => {
@@ -316,10 +366,12 @@ async function buscar(e) {
     const dados = await api('search', corpo);
     LEADS = dados.leads || [];
     FILTRO_SIT = 'TODOS';
+    FILTRO_STATUS = 'TODOS';
     render();
+    const semTel = dados.semTelefone ? ` · ${dados.semTelefone} sem telefone descartados` : '';
     const msg = dados.qualificados === 0
       ? `Nenhuma empresa passou nos filtros (nota ≥ ${corpo.minRating}, ${corpo.minReviews}+ avaliações). Tente afrouxar os filtros.`
-      : `${dados.encontrados} empresas varridas · ${dados.qualificados} bem avaliadas · ${dados.novosLeads} boas oportunidades.`;
+      : `${dados.encontrados} empresas varridas · ${dados.qualificados} bem avaliadas${semTel} · ${dados.novosLeads} boas oportunidades.`;
     toast(dados.novosLeads > 0 ? `🎯 ${dados.novosLeads} leads no radar!` : 'Busca concluída.');
     $('#console-hint').textContent = msg;
     $('#console-hint').style.color = dados.qualificados === 0 ? 'var(--amber)' : 'var(--muted)';
@@ -353,7 +405,7 @@ function esconderScan() { clearInterval(mostrarScan._t); $('#scan-overlay').hidd
 // ── CSV (gerado no navegador) ─────────────────────────────────────
 function exportarCsv() {
   if (!LEADS.length) { toast('Nada para exportar ainda.', true); return; }
-  const cab = ['Empresa', 'Categoria', 'Nota', 'Avaliações', 'Situação do site', 'Motivos', 'Telefone', 'WhatsApp (link)', 'E-mail', 'Site', 'Endereço', 'Cidade', 'Nicho', 'Status', 'Anotações'];
+  const cab = ['Empresa', 'Categoria', 'Nota', 'Avaliações', 'Situação do site', 'Motivos', 'Telefone', 'WhatsApp (link)', 'E-mail', 'Site', 'Google', 'Endereço', 'Cidade', 'Nicho', 'Status', 'Contatado em', 'Anotações'];
   const nomes = { SEM_SITE: 'Sem site', SOCIAL: 'Só rede social', FORA_DO_AR: 'Site fora do ar', DESATUALIZADO: 'Site desatualizado', OK: 'Site ok' };
   const escapa = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const linhas = LEADS.map((l) => [
@@ -362,7 +414,8 @@ function exportarCsv() {
     (l.sinais || []).join(' | '),
     l.telefone,
     l.whatsapp ? `https://wa.me/${l.whatsapp}` : '',
-    l.email || '', l.site || '', l.endereco, l.cidade, l.nicho, l.status, l.notas || '',
+    l.email || '', l.site || '', linkGoogle(l), l.endereco, l.cidade, l.nicho, l.status,
+    fmtData(l.contatado_em), l.notas || '',
   ].map(escapa).join(';'));
   const csv = '﻿' + [cab.map(escapa).join(';'), ...linhas].join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });

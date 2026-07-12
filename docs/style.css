@@ -410,3 +410,18 @@ body {
 .gate-card .btn { width: 100%; justify-content: center; padding: 13px; font-size: 15px; }
 .gate-help { margin-top: 16px; font-size: 12px; color: var(--faint); }
 .gate-help a { color: var(--signal); }
+
+/* ── Filtro por status + data de contato + botão Google ───────── */
+.chips-status { align-items: center; gap: 6px; }
+.chips-label { font-size: 10.5px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--faint); font-weight: 700; margin-right: 2px; }
+.chip-st.active { background: var(--amber); color: #17120d; border-color: var(--amber); }
+
+.lead-contatado {
+  display: inline-flex; align-self: flex-start; align-items: center; gap: 6px;
+  font-family: var(--font-mono); font-size: 11.5px; font-weight: 700;
+  color: var(--amber); background: #f5b13d16; border: 1px solid #f5b13d30;
+  padding: 4px 10px; border-radius: 100px;
+}
+
+.pill-google { background: #4285f41a; border-color: #4285f440; color: #8ab4f8; }
+.pill-google:hover { background: #4285f428; color: #aecbfa; border-color: #4285f4; }

@@ -22,6 +22,7 @@ const STATUS_OPTS = [
 
 let LEADS = [];
 let FILTRO_SIT = 'TODOS';
+let FILTRO_STATUS = 'TODOS';
 let BUSCA_TXT = '';
 let ORDEM = 'oportunidade';
 let TEMPLATE = '';
@@ -33,6 +34,16 @@ function estrelas(nota) {
 }
 function fmtTel(tel) {
   return tel || '';
+}
+function fmtData(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+  catch { return ''; }
+}
+function linkGoogle(lead) {
+  if (/^\d{6,}$/.test(String(lead.id))) return `https://www.google.com/maps?cid=${lead.id}`;
+  const q = [lead.empresa, lead.endereco || lead.cidade || ''].filter(Boolean).join(' ');
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
 function toast(msg, erro = false) {
   const t = $('#toast');
@@ -79,9 +90,36 @@ function corSit(k) {
   return { SEM_SITE: '#ff5b38', SOCIAL: '#f5b13d', DESATUALIZADO: '#f5b13d', FORA_DO_AR: '#b58bff', OK: '#948a78' }[k] || '#948a78';
 }
 
+const STATUS_CHIP = [
+  ['TODOS', 'Todos', '#948a78'],
+  ['novo', 'Novos', '#948a78'],
+  ['contatado', 'Contatados', '#f5b13d'],
+  ['respondeu', 'Responderam', '#7ff2c0'],
+  ['fechado', 'Fechados', '#25d366'],
+  ['descartado', 'Descartados', '#6b6353'],
+];
+
+function montarChipsStatus() {
+  const cont = $('#chips-status');
+  if (!cont) return;
+  const contagens = { TODOS: LEADS.length };
+  for (const [k] of STATUS_CHIP) if (k !== 'TODOS') contagens[k] = LEADS.filter((l) => (l.status || 'novo') === k).length;
+  cont.innerHTML = '<span class="chips-label">Status:</span>';
+  for (const [key, label, cor] of STATUS_CHIP) {
+    if (key !== 'TODOS' && !contagens[key]) continue;
+    const b = document.createElement('button');
+    b.className = 'chip chip-st' + (FILTRO_STATUS === key ? ' active' : '');
+    const dot = key === 'TODOS' ? '' : `<span class="dot" style="background:${cor}"></span>`;
+    b.innerHTML = `${dot}${label} <span class="chip-count">${contagens[key]}</span>`;
+    b.onclick = () => { FILTRO_STATUS = key; render(); };
+    cont.appendChild(b);
+  }
+}
+
 function leadsVisiveis() {
   let arr = LEADS.slice();
   if (FILTRO_SIT !== 'TODOS') arr = arr.filter((l) => l.situacao === FILTRO_SIT);
+  if (FILTRO_STATUS !== 'TODOS') arr = arr.filter((l) => (l.status || 'novo') === FILTRO_STATUS);
   if (BUSCA_TXT) {
     const q = BUSCA_TXT.toLowerCase();
     arr = arr.filter((l) => (l.empresa || '').toLowerCase().includes(q) || (l.categoria || '').toLowerCase().includes(q));
@@ -99,6 +137,7 @@ function leadsVisiveis() {
 function render() {
   atualizarStats();
   montarChips();
+  montarChipsStatus();
 
   const cont = $('#resultados');
   const vazio = $('#vazio');
@@ -134,6 +173,16 @@ function cardLead(lead, i) {
 
   const badge = $('.lead-badge', el);
   badge.innerHTML = `<span class="badge badge-${lead.situacao}"><span class="b-dot"></span>${SITUACOES[lead.situacao]?.label || lead.situacao}</span>`;
+
+  const contatadoEl = $('.lead-contatado', el);
+  if (lead.contatadoEm || lead.contatado_em) {
+    contatadoEl.textContent = `📞 Contatado em ${fmtData(lead.contatadoEm || lead.contatado_em)}`;
+    contatadoEl.hidden = false;
+  }
+
+  const g = $('.pill-google', el);
+  g.href = linkGoogle(lead);
+  g.hidden = false;
 
   const sig = $('.lead-signals', el);
   (lead.sinais || []).slice(0, 3).forEach((s) => {
@@ -303,10 +352,12 @@ async function buscar(e) {
 
     LEADS = dados.leads || [];
     FILTRO_SIT = 'TODOS';
+    FILTRO_STATUS = 'TODOS';
     render();
+    const semTel = dados.semTelefone ? ` · ${dados.semTelefone} sem telefone descartados` : '';
     const msg = dados.qualificados === 0
       ? `Nenhuma empresa passou nos filtros (nota ≥ ${corpo.minRating}, ${corpo.minReviews}+ avaliações). Tente afrouxar os filtros.`
-      : `${dados.encontrados} empresas varridas · ${dados.qualificados} bem avaliadas · ${dados.novosLeads} boas oportunidades.`;
+      : `${dados.encontrados} empresas varridas · ${dados.qualificados} bem avaliadas${semTel} · ${dados.novosLeads} boas oportunidades.`;
     toast(dados.novosLeads > 0 ? `🎯 ${dados.novosLeads} leads no radar!` : 'Busca concluída.');
     $('#console-hint').textContent = msg;
     $('#console-hint').style.color = dados.qualificados === 0 ? 'var(--amber)' : 'var(--muted)';

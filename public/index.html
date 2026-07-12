@@ -96,6 +96,7 @@
     <!-- ░░ Barra de filtros de resultado ░░ -->
     <section class="toolbar" id="toolbar" hidden>
       <div class="chips" id="chips"></div>
+      <div class="chips chips-status" id="chips-status"></div>
       <div class="toolbar-right">
         <input type="search" id="search" class="search-input" placeholder="Filtrar por nome…" />
         <select id="sort" class="select-mini">
@@ -175,10 +176,15 @@
       </header>
 
       <div class="lead-badge"></div>
+      <div class="lead-contatado" hidden></div>
 
       <ul class="lead-signals"></ul>
 
       <div class="lead-contact">
+        <a class="pill pill-google" target="_blank" rel="noopener" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+          Google
+        </a>
         <a class="pill pill-wpp" target="_blank" rel="noopener" hidden>
           <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M17.5 14.4c-.3-.2-1.7-.9-2-1-.3-.1-.5-.1-.6.2-.2.3-.7.9-.8 1-.2.2-.3.2-.6.1-.3-.2-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.5-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.2-.6-1.5-.9-2-.2-.5-.4-.5-.6-.5h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s1 2.5 1.1 2.7c.1.2 1.9 3 4.7 4.2.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.5-.1 1.7-.7 1.9-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3zM12 2a10 10 0 0 0-8.5 15.3L2 22l4.8-1.5A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-2.9.9.9-2.8-.2-.3A8 8 0 1 1 12 20z"/></svg>
           WhatsApp

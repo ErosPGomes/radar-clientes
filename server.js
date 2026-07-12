@@ -339,13 +339,15 @@ app.post('/api/search', async (req, res) => {
       return true;
     });
 
-    // 2) Qualifica: nota e volume de avaliações
+    // 2) Qualifica: nota, volume de avaliações E telefone de contato obrigatório
     const qualificados = unicos.filter(
       (p) => (p.rating ?? 0) >= Number(minRating) && (p.ratingCount ?? 0) >= Number(minReviews),
     );
+    const comTelefone = qualificados.filter((p) => String(p.phoneNumber || '').trim());
+    const semTelefone = qualificados.length - comTelefone.length;
 
     // 3) Analisa o site de cada empresa qualificada
-    const analisados = await emLotes(qualificados, 5, async (p) => {
+    const analisados = await emLotes(comTelefone, 5, async (p) => {
       const analise = await analisarSite(p.website);
       return {
         id: idDoLead(p),
@@ -396,6 +398,7 @@ app.post('/api/search', async (req, res) => {
           status: existente.status,
           notas: existente.notas,
           criadoEm: existente.criadoEm,
+          contatadoEm: existente.contatadoEm ?? null,
           email: lead.email || existente.email,
           emailFonte: lead.email ? lead.emailFonte : existente.emailFonte,
         });
@@ -409,6 +412,7 @@ app.post('/api/search', async (req, res) => {
     res.json({
       encontrados: unicos.length,
       qualificados: qualificados.length,
+      semTelefone,
       novosLeads: leadsNovos.length,
       leads: atualizados,
     });
@@ -425,7 +429,13 @@ app.patch('/api/leads/:id', (req, res) => {
   const leads = lerLeads();
   const lead = leads.find((l) => l.id === req.params.id);
   if (!lead) return res.status(404).json({ erro: 'Lead não encontrado.' });
-  if (typeof req.body.status === 'string') lead.status = req.body.status;
+  if (typeof req.body.status === 'string') {
+    lead.status = req.body.status;
+    // registra a data do 1º contato
+    if (req.body.status === 'contatado' && !lead.contatadoEm) {
+      lead.contatadoEm = new Date().toISOString();
+    }
+  }
   if (typeof req.body.notas === 'string') lead.notas = req.body.notas;
   if (typeof req.body.email === 'string') {
     lead.email = req.body.email.trim() || null;
@@ -443,7 +453,7 @@ app.delete('/api/leads/:id', (req, res) => {
 
 app.get('/api/export.csv', (_req, res) => {
   const leads = lerLeads();
-  const cab = ['Empresa', 'Categoria', 'Nota', 'Avaliações', 'Situação do site', 'Motivos', 'Telefone', 'WhatsApp (link)', 'E-mail', 'Site', 'Endereço', 'Cidade', 'Nicho', 'Status'];
+  const cab = ['Empresa', 'Categoria', 'Nota', 'Avaliações', 'Situação do site', 'Motivos', 'Telefone', 'WhatsApp (link)', 'E-mail', 'Site', 'Google', 'Endereço', 'Cidade', 'Nicho', 'Status', 'Contatado em'];
   const situacoes = {
     SEM_SITE: 'Sem site',
     SOCIAL: 'Só rede social',
@@ -451,6 +461,10 @@ app.get('/api/export.csv', (_req, res) => {
     DESATUALIZADO: 'Site desatualizado',
     OK: 'Site ok',
   };
+  const linkGoogle = (l) => /^\d{6,}$/.test(String(l.id))
+    ? `https://www.google.com/maps?cid=${l.id}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([l.empresa, l.endereco || l.cidade || ''].filter(Boolean).join(' '))}`;
+  const fmtData = (iso) => { if (!iso) return ''; try { return new Date(iso).toLocaleDateString('pt-BR'); } catch { return ''; } };
   const escapa = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const linhas = leads.map((l) =>
     [
@@ -459,7 +473,8 @@ app.get('/api/export.csv', (_req, res) => {
       (l.sinais || []).join(' | '),
       l.telefone,
       l.whatsapp ? `https://wa.me/${l.whatsapp}` : '',
-      l.email || '', l.site || '', l.endereco, l.cidade, l.nicho, l.status,
+      l.email || '', l.site || '', linkGoogle(l), l.endereco, l.cidade, l.nicho, l.status,
+      fmtData(l.contatadoEm),
     ].map(escapa).join(';'),
   );
   const csv = '﻿' + [cab.map(escapa).join(';'), ...linhas].join('\r\n');
