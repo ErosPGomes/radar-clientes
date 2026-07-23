@@ -1,7 +1,7 @@
 // Radar de Clientes — painel (versão hospedada, fala com a Supabase Edge Function)
 'use strict';
 
-const API = 'https://qymmhgtokbodusjhctvg.supabase.co/functions/v1/radar';
+const API = 'https://agsfaaertvwyrlqeywzn.supabase.co/functions/v1/radar';
 const PIN_KEY = 'radar_pin';
 
 const $ = (s, r = document) => r.querySelector(s);
