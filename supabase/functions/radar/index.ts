@@ -181,7 +181,7 @@ Deno.serve(async (req: Request) => {
   if (action === 'setup') {
     if (cfg.pin_hash) return json({ erro: 'O app já foi configurado. Use o PIN existente.' }, 403);
     const pin = String(body.pin || '');
-    if (pin.length < 4) return json({ erro: 'O PIN precisa ter pelo menos 4 dígitos.' }, 400);
+    if (pin.length < 8) return json({ erro: 'A senha precisa ter pelo menos 8 caracteres.' }, 400);
     const patch: Record<string, unknown> = { id: 1, pin_hash: await sha256(pin) };
     if (typeof body.serperKey === 'string' && (body.serperKey as string).trim()) patch.serper_key = (body.serperKey as string).trim();
     if (typeof body.template === 'string' && (body.template as string).trim()) patch.template = body.template;
@@ -194,7 +194,7 @@ Deno.serve(async (req: Request) => {
   const pinHeader = req.headers.get('x-radar-pin') || '';
   if (!cfg.pin_hash) return json({ erro: 'App ainda não configurado.', precisaSetup: true }, 403);
   if (!pinHeader || (await sha256(pinHeader)) !== cfg.pin_hash) {
-    return json({ erro: 'PIN incorreto.', pinInvalido: true }, 401);
+    return json({ erro: 'Senha incorreta.', pinInvalido: true }, 401);
   }
 
   try {
@@ -210,7 +210,7 @@ Deno.serve(async (req: Request) => {
         const patch: Record<string, unknown> = { id: 1 };
         if (typeof body.serperKey === 'string' && (body.serperKey as string).trim()) patch.serper_key = (body.serperKey as string).trim();
         if (typeof body.template === 'string' && (body.template as string).trim()) patch.template = body.template;
-        if (typeof body.novoPin === 'string' && (body.novoPin as string).length >= 4) patch.pin_hash = await sha256(body.novoPin as string);
+        if (typeof body.novoPin === 'string' && (body.novoPin as string).length >= 8) patch.pin_hash = await sha256(body.novoPin as string);
         const { error } = await supa.from('radar_config').upsert(patch);
         if (error) return json({ erro: error.message }, 500);
         return json({ ok: true });

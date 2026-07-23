@@ -12,6 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, 'data');
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 const LEADS_PATH = path.join(DATA_DIR, 'leads.json');
+const VAGAS_PATH = path.join(DATA_DIR, 'vagas.json');
 const PORT = process.env.PORT || 3010;
 
 const app = express();
@@ -38,16 +39,28 @@ const TEMPLATE_PADRAO =
   'Sou da Cross Design Studio. Preparei uma prévia de como poderia ficar o site de vocês — ' +
   'posso te mandar um vídeo rápido (1 min) mostrando?';
 
+const VAGA_ASSUNTO_PADRAO = 'Candidatura: {titulo} — {empresa}';
+const VAGA_CORPO_PADRAO =
+  'Olá!\n\nVi a vaga de *{titulo}* na {empresa} e tenho grande interesse em concorrer — ' +
+  'atuo como {cargo} nível {nivel}.\n\nSegue meu currículo em anexo. Fico à disposição para conversar!\n\nAbraço,';
+
 function lerConfig() {
   return {
     serperApiKey: '',
+    apifyApiKey: '',
     template: TEMPLATE_PADRAO,
+    vagaTemplateAssunto: VAGA_ASSUNTO_PADRAO,
+    vagaTemplateCorpo: VAGA_CORPO_PADRAO,
     ...lerJson(CONFIG_PATH, {}),
   };
 }
 
 function lerLeads() {
   return lerJson(LEADS_PATH, []);
+}
+
+function lerVagas() {
+  return lerJson(VAGAS_PATH, []);
 }
 
 // Executa tarefas assíncronas com limite de concorrência
@@ -273,6 +286,100 @@ function idDoLead(p) {
   return crypto.createHash('sha1').update(`${p.title}|${p.address}`).digest('hex').slice(0, 12);
 }
 
+// -------------------------------------------------------------- vagas (LinkedIn)
+
+// geoId do Brasil no LinkedIn — abrange o país inteiro (usuário quer "qualquer lugar do Brasil")
+const GEO_ID_BRASIL = '106057199';
+
+const NIVEL_LINKEDIN = {
+  estagio: '1',
+  junior: '2',
+  pleno: '3',
+  senior: '4',
+  diretor: '5',
+  executivo: '6',
+};
+
+// f_WT do LinkedIn: 1 presencial, 2 remoto, 3 híbrido
+const MODALIDADE_LINKEDIN = { presencial: '1', remoto: '2', hibrido: '3' };
+
+// Sem aspas, a busca do LinkedIn é "fuzzy" e traz vaga de qualquer área que
+// compartilhe alguma palavra — mesmo problema que o usuário teve no Google.
+// Colocamos cada termo (separado por OR/AND) entre aspas para virar busca exata.
+function frasesExatas(cargo) {
+  return cargo
+    .split(/\s+(OR|AND)\s+/i)
+    .map((parte) => {
+      if (/^(OR|AND)$/i.test(parte)) return parte.toUpperCase();
+      const termo = parte.trim().replace(/^"|"$/g, '');
+      return termo.includes(' ') || termo ? `"${termo}"` : termo;
+    })
+    .join(' ');
+}
+
+function montarUrlLinkedIn({ cargo, localizacao, horas = 8, niveis = ['pleno', 'senior'], modalidade = 'remoto' }) {
+  const params = new URLSearchParams();
+  params.set('keywords', frasesExatas(cargo));
+  if (localizacao && /brasil/i.test(localizacao)) {
+    params.set('location', 'Brazil');
+    params.set('geoId', GEO_ID_BRASIL);
+  } else if (localizacao) {
+    params.set('location', localizacao);
+  }
+  const segundos = Math.max(1, Math.round(Number(horas) * 3600));
+  params.set('f_TPR', `r${segundos}`);
+  const codigosNivel = niveis.map((n) => NIVEL_LINKEDIN[n]).filter(Boolean);
+  if (codigosNivel.length) params.set('f_E', codigosNivel.join(','));
+  if (modalidade && MODALIDADE_LINKEDIN[modalidade]) params.set('f_WT', MODALIDADE_LINKEDIN[modalidade]);
+  return `https://www.linkedin.com/jobs/search/?${params.toString()}`;
+}
+
+async function buscarVagasApify(urlBusca, rows, apiKey) {
+  const resp = await fetch(
+    `https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls: [urlBusca], count: Math.max(10, Number(rows) || 30) }),
+      signal: AbortSignal.timeout(120000),
+    },
+  );
+  if (resp.status === 401 || resp.status === 403) {
+    throw new Error('Token da Apify inválido ou sem créditos. Confira em console.apify.com → Settings → API & Integrations.');
+  }
+  if (!resp.ok) {
+    throw new Error(`Apify respondeu com erro ${resp.status}.`);
+  }
+  return resp.json();
+}
+
+// Abre a página da vaga no LinkedIn e procura o aviso de "não aceita mais candidaturas".
+// Vagas do LinkedIn costumam ficar públicas mesmo sem login, mas o site pode bloquear
+// o acesso automatizado às vezes — nesse caso retornamos 'desconhecido' em vez de errar.
+async function verificarVagaAberta(link) {
+  if (!link) return 'desconhecido';
+  try {
+    const resp = await fetch(link, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125 Safari/537.36' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!resp.ok) return 'desconhecido';
+    const html = await resp.text();
+    if (/n[aã]o (est[aá] mais )?aceit(a|ando) (mais )?candidatur|no longer accepting applications/i.test(html)) {
+      return 'encerrada';
+    }
+    return 'aberta';
+  } catch {
+    return 'desconhecido';
+  }
+}
+
+function idDaVaga(v) {
+  if (v.id) return String(v.id);
+  return crypto.createHash('sha1').update(String(v.link || v.title || Math.random())).digest('hex').slice(0, 12);
+}
+
 // ---------------------------------------------------------------- rotas
 
 app.get('/api/config', (_req, res) => {
@@ -280,7 +387,11 @@ app.get('/api/config', (_req, res) => {
   res.json({
     temChave: Boolean(cfg.serperApiKey),
     chaveMascarada: cfg.serperApiKey ? `${cfg.serperApiKey.slice(0, 6)}••••••••` : '',
+    temChaveApify: Boolean(cfg.apifyApiKey),
+    chaveApifyMascarada: cfg.apifyApiKey ? `${cfg.apifyApiKey.slice(0, 10)}••••••••` : '',
     template: cfg.template,
+    vagaTemplateAssunto: cfg.vagaTemplateAssunto,
+    vagaTemplateCorpo: cfg.vagaTemplateCorpo,
   });
 });
 
@@ -289,8 +400,17 @@ app.post('/api/config', (req, res) => {
   if (typeof req.body.serperApiKey === 'string' && req.body.serperApiKey.trim()) {
     cfg.serperApiKey = req.body.serperApiKey.trim();
   }
+  if (typeof req.body.apifyApiKey === 'string' && req.body.apifyApiKey.trim()) {
+    cfg.apifyApiKey = req.body.apifyApiKey.trim();
+  }
   if (typeof req.body.template === 'string' && req.body.template.trim()) {
     cfg.template = req.body.template;
+  }
+  if (typeof req.body.vagaTemplateAssunto === 'string' && req.body.vagaTemplateAssunto.trim()) {
+    cfg.vagaTemplateAssunto = req.body.vagaTemplateAssunto;
+  }
+  if (typeof req.body.vagaTemplateCorpo === 'string' && req.body.vagaTemplateCorpo.trim()) {
+    cfg.vagaTemplateCorpo = req.body.vagaTemplateCorpo;
   }
   salvarJson(CONFIG_PATH, cfg);
   res.json({ ok: true });
@@ -480,6 +600,130 @@ app.get('/api/export.csv', (_req, res) => {
   const csv = '﻿' + [cab.map(escapa).join(';'), ...linhas].join('\r\n');
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="leads-radar.csv"');
+  res.send(csv);
+});
+
+// ------------------------------------------------------------- rotas · vagas
+
+app.post('/api/vagas/search', async (req, res) => {
+  const cfg = lerConfig();
+  if (!cfg.apifyApiKey) {
+    return res.status(400).json({ erro: 'Configure seu token da Apify primeiro (botão Configurações).' });
+  }
+
+  const {
+    cargo,
+    localizacao = 'Brasil',
+    horas = 8,
+    niveis = ['pleno', 'senior'],
+    modalidade = 'remoto',
+    rows = 30,
+    checarAberta = true,
+  } = req.body;
+
+  if (!cargo) {
+    return res.status(400).json({ erro: 'Informe o cargo (ex.: designer gráfico, diretor de arte).' });
+  }
+
+  try {
+    const urlBusca = montarUrlLinkedIn({ cargo, localizacao, horas, niveis, modalidade });
+    const itens = await buscarVagasApify(urlBusca, rows, cfg.apifyApiKey);
+
+    const vistos = new Set();
+    const unicas = (itens || []).filter((v) => {
+      const id = idDaVaga(v);
+      if (vistos.has(id)) return false;
+      vistos.add(id);
+      return true;
+    });
+
+    const preparadas = unicas.map((v) => ({
+      id: idDaVaga(v),
+      titulo: v.title || '',
+      empresa: v.companyName || '',
+      local: v.location || '',
+      link: v.link || '',
+      postadaEm: v.postedAt || null,
+      nivel: v.seniorityLevel || '',
+      tipoContrato: v.employmentType || '',
+      candidatos: v.applicantsCount ?? null,
+      salario: Array.isArray(v.salaryInfo) ? v.salaryInfo.join(' – ') : (v.salaryInfo || ''),
+      descricao: v.descriptionText || '',
+      emailContato: filtrarEmails(v.descriptionText || '')[0] || null,
+      situacao: 'desconhecido',
+      cargoBusca: cargo,
+      status: 'novo',
+      criadoEm: new Date().toISOString(),
+    }));
+
+    if (checarAberta) {
+      await emLotes(preparadas, 5, async (vaga) => {
+        vaga.situacao = await verificarVagaAberta(vaga.link);
+      });
+    }
+
+    const base = lerVagas();
+    const porId = new Map(base.map((v) => [v.id, v]));
+    for (const vaga of preparadas) {
+      const existente = porId.get(vaga.id);
+      if (existente) {
+        porId.set(vaga.id, {
+          ...vaga,
+          status: existente.status,
+          notas: existente.notas,
+          criadoEm: existente.criadoEm,
+        });
+      } else {
+        porId.set(vaga.id, vaga);
+      }
+    }
+    const atualizadas = [...porId.values()];
+    salvarJson(VAGAS_PATH, atualizadas);
+
+    res.json({
+      encontradas: unicas.length,
+      novasVagas: preparadas.length,
+      vagas: atualizadas,
+    });
+  } catch (e) {
+    res.status(500).json({ erro: e.message || 'Erro inesperado na busca de vagas.' });
+  }
+});
+
+app.get('/api/vagas', (_req, res) => {
+  res.json(lerVagas());
+});
+
+app.patch('/api/vagas/:id', (req, res) => {
+  const vagas = lerVagas();
+  const vaga = vagas.find((v) => v.id === req.params.id);
+  if (!vaga) return res.status(404).json({ erro: 'Vaga não encontrada.' });
+  if (typeof req.body.status === 'string') vaga.status = req.body.status;
+  if (typeof req.body.notas === 'string') vaga.notas = req.body.notas;
+  salvarJson(VAGAS_PATH, vagas);
+  res.json(vaga);
+});
+
+app.delete('/api/vagas/:id', (req, res) => {
+  const vagas = lerVagas().filter((v) => v.id !== req.params.id);
+  salvarJson(VAGAS_PATH, vagas);
+  res.json({ ok: true });
+});
+
+app.get('/api/vagas/export.csv', (_req, res) => {
+  const vagas = lerVagas();
+  const cab = ['Título', 'Empresa', 'Local', 'Nível', 'Contrato', 'Candidatos', 'Salário', 'Situação', 'Postada em', 'Link', 'Cargo buscado', 'Status'];
+  const situacoes = { aberta: 'Aberta', encerrada: 'Encerrada', desconhecido: 'Não verificado' };
+  const escapa = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const linhas = vagas.map((v) =>
+    [
+      v.titulo, v.empresa, v.local, v.nivel, v.tipoContrato, v.candidatos,
+      v.salario, situacoes[v.situacao] || v.situacao, v.postadaEm, v.link, v.cargoBusca, v.status,
+    ].map(escapa).join(';'),
+  );
+  const csv = '﻿' + [cab.map(escapa).join(';'), ...linhas].join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="vagas-radar.csv"');
   res.send(csv);
 });
 

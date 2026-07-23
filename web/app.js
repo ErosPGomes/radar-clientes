@@ -75,13 +75,13 @@ function montarMensagem(lead) {
     .replaceAll('{cidade}', lead.cidade || '');
 }
 
-// ── portão (PIN / setup) ──────────────────────────────────────────
+// ── portão (senha / setup) ──────────────────────────────────────────
 function mostrarGate(modo, erro = '') {
   $('#gate').hidden = false;
   $('#gate-login').hidden = modo !== 'login';
   $('#gate-setup').hidden = modo !== 'setup';
-  if (modo === 'login') { $('#gate-err').textContent = erro; setTimeout(() => $('#gate-pin').focus(), 50); }
-  else { $('#setup-err').textContent = erro; setTimeout(() => $('#setup-pin').focus(), 50); }
+  if (modo === 'login') { $('#gate-err').textContent = erro; setTimeout(() => $('#gate-senha').focus(), 50); }
+  else { $('#setup-err').textContent = erro; setTimeout(() => $('#setup-senha').focus(), 50); }
 }
 function esconderGate() { $('#gate').hidden = true; }
 
@@ -116,25 +116,28 @@ async function entrar() {
   }
 }
 
-$('#gate-entrar').addEventListener('click', async () => {
-  const valor = $('#gate-pin').value.trim();
+// Formulários reais (não apenas cliques em botão) são o que permite ao
+// Chrome/Google Password Manager reconhecer e oferecer salvar a senha.
+$('#form-gate-login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const valor = $('#gate-senha').value.trim();
   if (!valor) return;
   localStorage.setItem(PIN_KEY, valor);
   $('#gate-err').textContent = '';
   await entrar();
 });
-$('#gate-pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#gate-entrar').click(); });
 
-$('#setup-salvar').addEventListener('click', async () => {
-  const novoPin = $('#setup-pin').value.trim();
+$('#form-gate-setup').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const novaSenha = $('#setup-senha').value.trim();
   const chave = $('#setup-key').value.trim();
-  if (novoPin.length < 4) { $('#setup-err').textContent = 'O PIN precisa ter pelo menos 4 dígitos.'; return; }
+  if (novaSenha.length < 8) { $('#setup-err').textContent = 'A senha precisa ter pelo menos 8 caracteres.'; return; }
   try {
     await fetch(API, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'setup', pin: novoPin, serperKey: chave }),
+      body: JSON.stringify({ action: 'setup', pin: novaSenha, serperKey: chave }),
     }).then(async (r) => { const b = await r.json(); if (!r.ok) throw new Error(b.erro); });
-    localStorage.setItem(PIN_KEY, novoPin);
+    localStorage.setItem(PIN_KEY, novaSenha);
     toast('Radar ativado! 🎯');
     await entrar();
   } catch (e) {
@@ -433,15 +436,18 @@ async function salvarConfig() {
   const dados = {};
   const chave = $('#cfg-key').value.trim();
   const template = $('#cfg-template').value;
-  const novoPin = $('#cfg-pin').value.trim();
+  const novoPin = $('#cfg-senha').value.trim();
   if (chave) dados.serperKey = chave;
   if (template.trim()) dados.template = template;
-  if (novoPin) dados.novoPin = novoPin;
+  if (novoPin) {
+    if (novoPin.length < 8) { toast('A senha precisa ter pelo menos 8 caracteres.', true); return; }
+    dados.novoPin = novoPin;
+  }
   try {
     await api('config-set', dados);
     if (novoPin) localStorage.setItem(PIN_KEY, novoPin);
     if (dados.template) TEMPLATE = dados.template;
-    $('#cfg-key').value = ''; $('#cfg-pin').value = '';
+    $('#cfg-key').value = ''; $('#cfg-senha').value = '';
     const cfg = await api('config-get');
     $('#cfg-key-status').innerHTML = cfg.temChave
       ? `<span class="cfg-ok">✓ chave salva (${cfg.chaveMascarada})</span>` : '';

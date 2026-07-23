@@ -24,30 +24,36 @@
 
       <!-- modo login -->
       <div id="gate-login" hidden>
-        <h1 class="gate-title">Digite seu PIN</h1>
+        <h1 class="gate-title">Digite sua senha</h1>
         <p class="gate-sub">Acesso protegido — só você entra.</p>
-        <div class="field">
-          <input id="gate-pin" class="gate-pin-input" type="password" inputmode="numeric" placeholder="••••" autocomplete="off" />
-        </div>
-        <p class="gate-err" id="gate-err"></p>
-        <button class="btn btn-signal" id="gate-entrar">Entrar</button>
+        <form id="form-gate-login" autocomplete="on">
+          <input type="text" name="username" value="Radar de Clientes" autocomplete="username" hidden readonly />
+          <div class="field">
+            <input id="gate-senha" class="gate-pin-input" type="password" name="password" placeholder="sua senha" autocomplete="current-password" />
+          </div>
+          <p class="gate-err" id="gate-err"></p>
+          <button class="btn btn-signal" type="submit" id="gate-entrar">Entrar</button>
+        </form>
       </div>
 
       <!-- modo primeiro acesso -->
       <div id="gate-setup" hidden>
         <h1 class="gate-title">Primeiro acesso</h1>
-        <p class="gate-sub">Crie um <strong>PIN</strong> (só você vai saber) e cole sua <strong>chave da Serper</strong>. Fica tudo guardado com segurança na nuvem.</p>
-        <div class="field">
-          <label for="setup-pin">Crie um PIN (mín. 4 dígitos)</label>
-          <input id="setup-pin" class="gate-pin-input" type="password" inputmode="numeric" placeholder="••••" autocomplete="off" />
-        </div>
-        <div class="field">
-          <label for="setup-key">Chave da Serper API</label>
-          <input id="setup-key" type="password" placeholder="cole a chave (a mesma do app local)" autocomplete="off" />
-        </div>
-        <p class="gate-err" id="setup-err"></p>
-        <button class="btn btn-signal" id="setup-salvar">Ativar o Radar</button>
-        <p class="gate-help">Chave grátis em <a href="https://serper.dev" target="_blank" rel="noopener">serper.dev</a> · 2.500 buscas</p>
+        <p class="gate-sub">Crie uma <strong>senha forte</strong> (só você vai saber — seu navegador pode salvá-la) e cole sua <strong>chave da Serper</strong>. Fica tudo guardado com segurança na nuvem.</p>
+        <form id="form-gate-setup" autocomplete="on">
+          <input type="text" name="username" value="Radar de Clientes" autocomplete="username" hidden readonly />
+          <div class="field">
+            <label for="setup-senha">Crie uma senha (mín. 8 caracteres)</label>
+            <input id="setup-senha" class="gate-pin-input" type="password" name="new-password" placeholder="senha forte" autocomplete="new-password" />
+          </div>
+          <div class="field">
+            <label for="setup-key">Chave da Serper API</label>
+            <input id="setup-key" type="password" placeholder="cole a chave (a mesma do app local)" autocomplete="off" />
+          </div>
+          <p class="gate-err" id="setup-err"></p>
+          <button class="btn btn-signal" type="submit" id="setup-salvar">Ativar o Radar</button>
+          <p class="gate-help">Chave grátis em <a href="https://serper.dev" target="_blank" rel="noopener">serper.dev</a> · 2.500 buscas</p>
+        </form>
       </div>
     </div>
   </div>
@@ -182,8 +188,8 @@
       </div>
 
       <div class="cfg-block">
-        <label for="cfg-pin">Trocar PIN (opcional)</label>
-        <input id="cfg-pin" type="password" inputmode="numeric" placeholder="deixe em branco para manter o atual" autocomplete="off" />
+        <label for="cfg-senha">Trocar senha (opcional, mín. 8 caracteres)</label>
+        <input id="cfg-senha" type="password" name="new-password" placeholder="deixe em branco para manter a atual" autocomplete="new-password" />
       </div>
 
       <div class="modal-actions">

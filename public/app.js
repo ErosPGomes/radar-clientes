@@ -313,14 +313,308 @@ async function carregarConfig() {
     $('#cfg-key-status').innerHTML = cfg.temChave
       ? `<span class="cfg-ok">✓ chave salva (${cfg.chaveMascarada})</span>`
       : '';
+    $('#cfg-apify-key-status').innerHTML = cfg.temChaveApify
+      ? `<span class="cfg-ok">✓ token salvo (${cfg.chaveApifyMascarada})</span>`
+      : '';
+    VAGA_ASSUNTO = cfg.vagaTemplateAssunto || '';
+    VAGA_CORPO = cfg.vagaTemplateCorpo || '';
+    $('#cfg-vaga-assunto').value = VAGA_ASSUNTO;
+    $('#cfg-vaga-corpo').value = VAGA_CORPO;
     $('#empty-note').innerHTML = cfg.temChave
       ? ''
       : '⚠ Antes de buscar, adicione sua chave da Serper API em <a id="lnk-cfg" href="#">Configurações</a>.';
+    const notaVagas = $('#empty-note-vagas');
+    if (notaVagas) {
+      notaVagas.innerHTML = cfg.temChaveApify
+        ? ''
+        : '⚠ Antes de buscar, adicione seu token da Apify em <a id="lnk-cfg-vagas" href="#">Configurações</a>.';
+      const lnkV = $('#lnk-cfg-vagas');
+      if (lnkV) lnkV.onclick = (e) => { e.preventDefault(); abrirConfig(); };
+    }
     const lnk = $('#lnk-cfg');
     if (lnk) lnk.onclick = (e) => { e.preventDefault(); abrirConfig(); };
     return cfg.temChave;
   } catch { return false; }
 }
+
+// ══════════════════════════════════════════════════════════════════
+// Radar de Vagas (LinkedIn via Apify)
+// ══════════════════════════════════════════════════════════════════
+
+const SITUACAO_VAGA = {
+  aberta:       { label: 'Aberta',        prioridade: 3 },
+  desconhecido: { label: 'Não verificado', prioridade: 2 },
+  encerrada:    { label: 'Encerrada',     prioridade: 1 },
+};
+
+const STATUS_OPTS_VAGA = [
+  ['novo', 'Novo'],
+  ['candidatado', 'Candidatei-me'],
+  ['entrevista', 'Em entrevista'],
+  ['descartado', 'Descartado'],
+];
+
+let VAGAS = [];
+let FILTRO_VAGA_SIT = 'TODOS';
+let FILTRO_VAGA_STATUS = 'TODOS';
+let BUSCA_VAGA_TXT = '';
+let VAGA_ASSUNTO = '';
+let VAGA_CORPO = '';
+
+function montarEmailVaga(vaga) {
+  const troca = (txt) => (txt || '')
+    .replaceAll('{titulo}', vaga.titulo || '')
+    .replaceAll('{empresa}', vaga.empresa || '')
+    .replaceAll('{cargo}', vaga.cargoBusca || '')
+    .replaceAll('{nivel}', vaga.nivel || '');
+  return { assunto: troca(VAGA_ASSUNTO), corpo: troca(VAGA_CORPO) };
+}
+
+function corSitVaga(k) {
+  return { aberta: '#25d366', desconhecido: '#948a78', encerrada: '#ff5b38' }[k] || '#948a78';
+}
+
+const STATUS_CHIP_VAGA = [
+  ['TODOS', 'Todos', '#948a78'],
+  ['novo', 'Novas', '#948a78'],
+  ['candidatado', 'Candidatei-me', '#f5b13d'],
+  ['entrevista', 'Em entrevista', '#7ff2c0'],
+  ['descartado', 'Descartadas', '#6b6353'],
+];
+
+function montarChipsVagas() {
+  const cont = $('#chips-vagas-situacao');
+  if (!cont) return;
+  const contagens = { TODOS: VAGAS.length };
+  for (const k of Object.keys(SITUACAO_VAGA)) contagens[k] = VAGAS.filter((v) => v.situacao === k).length;
+  const defs = [['TODOS', 'Todas', null], ...Object.entries(SITUACAO_VAGA).map(([k, v]) => [k, v.label, k])];
+  cont.innerHTML = '';
+  for (const [key, label] of defs) {
+    if (key !== 'TODOS' && !contagens[key]) continue;
+    const b = document.createElement('button');
+    b.className = 'chip' + (FILTRO_VAGA_SIT === key ? ' active' : '');
+    const dot = key === 'TODOS' ? '' : `<span class="dot" style="background:${corSitVaga(key)}"></span>`;
+    b.innerHTML = `${dot}${label} <span class="chip-count">${contagens[key]}</span>`;
+    b.onclick = () => { FILTRO_VAGA_SIT = key; renderVagas(); };
+    cont.appendChild(b);
+  }
+}
+
+function montarChipsStatusVagas() {
+  const cont = $('#chips-vagas-status');
+  if (!cont) return;
+  const contagens = { TODOS: VAGAS.length };
+  for (const [k] of STATUS_CHIP_VAGA) if (k !== 'TODOS') contagens[k] = VAGAS.filter((v) => (v.status || 'novo') === k).length;
+  cont.innerHTML = '<span class="chips-label">Status:</span>';
+  for (const [key, label, cor] of STATUS_CHIP_VAGA) {
+    if (key !== 'TODOS' && !contagens[key]) continue;
+    const b = document.createElement('button');
+    b.className = 'chip chip-st' + (FILTRO_VAGA_STATUS === key ? ' active' : '');
+    const dot = key === 'TODOS' ? '' : `<span class="dot" style="background:${cor}"></span>`;
+    b.innerHTML = `${dot}${label} <span class="chip-count">${contagens[key]}</span>`;
+    b.onclick = () => { FILTRO_VAGA_STATUS = key; renderVagas(); };
+    cont.appendChild(b);
+  }
+}
+
+function vagasVisiveis() {
+  let arr = VAGAS.slice();
+  if (FILTRO_VAGA_SIT !== 'TODOS') arr = arr.filter((v) => v.situacao === FILTRO_VAGA_SIT);
+  if (FILTRO_VAGA_STATUS !== 'TODOS') arr = arr.filter((v) => (v.status || 'novo') === FILTRO_VAGA_STATUS);
+  if (BUSCA_VAGA_TXT) {
+    const q = BUSCA_VAGA_TXT.toLowerCase();
+    arr = arr.filter((v) => (v.titulo || '').toLowerCase().includes(q) || (v.empresa || '').toLowerCase().includes(q));
+  }
+  arr.sort((a, b) =>
+    (SITUACAO_VAGA[b.situacao]?.prioridade || 0) - (SITUACAO_VAGA[a.situacao]?.prioridade || 0) ||
+    new Date(b.postadaEm || b.criadoEm) - new Date(a.postadaEm || a.criadoEm),
+  );
+  return arr;
+}
+
+function renderVagas() {
+  $('#stat-total') && null; // stats do topo continuam sendo dos clientes
+  montarChipsVagas();
+  montarChipsStatusVagas();
+
+  const cont = $('#resultados-vagas');
+  const vazio = $('#vazio-vagas');
+  const toolbar = $('#toolbar-vagas');
+  cont.innerHTML = '';
+
+  if (!VAGAS.length) {
+    vazio.hidden = false;
+    toolbar.hidden = true;
+    return;
+  }
+  vazio.hidden = true;
+  toolbar.hidden = false;
+
+  const visiveis = vagasVisiveis();
+  visiveis.forEach((vaga, i) => cont.appendChild(cardVaga(vaga, i)));
+  if (!visiveis.length) {
+    cont.innerHTML = `<p style="color:var(--muted);grid-column:1/-1;padding:30px 4px">Nenhuma vaga neste filtro.</p>`;
+  }
+}
+
+function cardVaga(vaga, i) {
+  const el = $('#tpl-vaga').content.firstElementChild.cloneNode(true);
+  el.dataset.id = vaga.id;
+  el.style.animationDelay = `${Math.min(i * 35, 400)}ms`;
+
+  $('.lead-rank', el).textContent = String(i + 1).padStart(2, '0');
+  $('.lead-name', el).textContent = vaga.titulo || '(sem título)';
+  $('.lead-cat', el).textContent = [vaga.empresa, vaga.local].filter(Boolean).join(' · ');
+  $('.lead-stars', el).textContent = fmtData(vaga.postadaEm) || '';
+
+  const badge = $('.lead-badge', el);
+  badge.innerHTML = `<span class="badge badge-${vaga.situacao}"><span class="b-dot"></span>${SITUACAO_VAGA[vaga.situacao]?.label || vaga.situacao}</span>`;
+
+  const sig = $('.lead-signals', el);
+  const sinais = [
+    vaga.nivel ? `Nível: ${vaga.nivel}` : null,
+    vaga.tipoContrato ? `Contrato: ${vaga.tipoContrato}` : null,
+    vaga.salario ? `Salário: ${vaga.salario}` : null,
+    vaga.candidatos != null ? `${vaga.candidatos} candidatos até agora` : null,
+  ].filter(Boolean);
+  sinais.forEach((s) => {
+    const li = document.createElement('li');
+    li.textContent = s;
+    sig.appendChild(li);
+  });
+
+  const site = $('.pill-site', el);
+  if (vaga.link) { site.href = vaga.link; site.hidden = false; }
+
+  const mail = $('.pill-mail', el);
+  const { assunto, corpo } = montarEmailVaga(vaga);
+  const destino = vaga.emailContato ? vaga.emailContato : '';
+  mail.href = `mailto:${destino}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
+  mail.title = vaga.emailContato ? `Rascunho para ${vaga.emailContato}` : 'Rascunho sem destinatário — a vaga não trouxe e-mail de contato, preencha na hora de enviar';
+  mail.hidden = false;
+
+  const sel = $('.lead-status', el);
+  sel.innerHTML = STATUS_OPTS_VAGA.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  sel.value = vaga.status || 'novo';
+  sel.addEventListener('change', () => {
+    salvarVaga(vaga.id, { status: sel.value });
+    vaga.status = sel.value;
+    montarChipsStatusVagas();
+  });
+
+  const noteBtn = $('.lead-note-btn', el);
+  const note = $('.lead-note', el);
+  note.value = vaga.notas || '';
+  if (vaga.notas) noteBtn.style.color = 'var(--amber)';
+  noteBtn.addEventListener('click', () => {
+    note.hidden = !note.hidden;
+    if (!note.hidden) note.focus();
+  });
+  note.addEventListener('blur', () => {
+    if (note.value !== (vaga.notas || '')) {
+      salvarVaga(vaga.id, { notas: note.value });
+      vaga.notas = note.value;
+      noteBtn.style.color = note.value ? 'var(--amber)' : '';
+    }
+  });
+
+  $('.lead-del', el).addEventListener('click', async () => {
+    if (!confirm(`Remover "${vaga.titulo}" da lista?`)) return;
+    await fetch(`/api/vagas/${vaga.id}`, { method: 'DELETE' });
+    VAGAS = VAGAS.filter((v) => v.id !== vaga.id);
+    renderVagas();
+    toast('Vaga removida.');
+  });
+
+  return el;
+}
+
+async function salvarVaga(id, dados) {
+  try {
+    await fetch(`/api/vagas/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados),
+    });
+  } catch { toast('Não consegui salvar a alteração.', true); }
+}
+
+async function carregarVagas() {
+  try {
+    const resp = await fetch('/api/vagas');
+    if (!resp.ok) throw new Error('status ' + resp.status);
+    VAGAS = await resp.json();
+    renderVagas();
+  } catch { /* falha silenciosa — usuário ainda nem trocou de aba talvez */ }
+}
+
+async function buscarVagas(e) {
+  e.preventDefault();
+  const btn = $('#btn-buscar-vagas');
+  const niveis = [];
+  if ($('#v-nivel-pleno').checked) niveis.push('pleno');
+  if ($('#v-nivel-senior').checked) niveis.push('senior');
+
+  const corpo = {
+    cargo: $('#v-cargo').value.trim(),
+    localizacao: $('#v-local').value.trim() || 'Brasil',
+    horas: parseFloat($('#v-horas').value) || 8,
+    modalidade: $('#v-modalidade').value,
+    niveis,
+    rows: parseInt($('#v-rows').value) || 30,
+    checarAberta: $('#v-checar-aberta').checked,
+  };
+  if (!corpo.cargo) { toast('Preencha o cargo.', true); return; }
+
+  btn.classList.add('loading'); btn.disabled = true;
+  $('#console-hint-vagas').textContent = 'Buscando no LinkedIn via Apify… isso pode levar um minuto.';
+
+  try {
+    const resp = await fetch('/api/vagas/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo),
+    });
+    const dados = await resp.json();
+    if (!resp.ok) throw new Error(dados.erro || 'Erro na busca.');
+
+    VAGAS = dados.vagas || [];
+    FILTRO_VAGA_SIT = 'TODOS';
+    FILTRO_VAGA_STATUS = 'TODOS';
+    renderVagas();
+    toast(dados.novasVagas > 0 ? `🎯 ${dados.novasVagas} vagas no radar!` : 'Busca concluída, nenhuma vaga encontrada.');
+    $('#console-hint-vagas').textContent = `${dados.encontradas} vagas encontradas no LinkedIn · ${dados.novasVagas} novas.`;
+  } catch (err) {
+    toast(err.message, true);
+    $('#console-hint-vagas').innerHTML = err.message.includes('Apify')
+      ? `${err.message} <a href="#" id="lnk-cfg3">Abrir Configurações</a>`
+      : err.message;
+    const l = $('#lnk-cfg3');
+    if (l) l.onclick = (ev) => { ev.preventDefault(); abrirConfig(); };
+  } finally {
+    btn.classList.remove('loading'); btn.disabled = false;
+  }
+}
+
+function trocarAba(view) {
+  $('#tab-clientes').classList.toggle('active', view === 'clientes');
+  $('#tab-vagas').classList.toggle('active', view === 'vagas');
+  $('#view-clientes').hidden = view !== 'clientes';
+  $('#view-vagas').hidden = view !== 'vagas';
+  if (view === 'vagas' && !VAGAS.length) carregarVagas();
+}
+
+$('#tab-clientes').addEventListener('click', () => trocarAba('clientes'));
+$('#tab-vagas').addEventListener('click', () => trocarAba('vagas'));
+$('#form-vagas').addEventListener('submit', buscarVagas);
+$('#adv-toggle-vagas').addEventListener('click', () => {
+  const adv = $('#adv-vagas');
+  const t = $('#adv-toggle-vagas');
+  const aberto = adv.hidden;
+  adv.hidden = !aberto;
+  t.setAttribute('aria-expanded', String(aberto));
+});
+$('#search-vagas').addEventListener('input', (e) => { BUSCA_VAGA_TXT = e.target.value; renderVagas(); });
 
 // ── busca ─────────────────────────────────────────────────────────
 async function buscar(e) {
@@ -403,17 +697,24 @@ function abrirConfig() { $('#modal-config').hidden = false; $('#cfg-key').focus(
 function fecharConfig() { $('#modal-config').hidden = true; }
 async function salvarConfig() {
   const key = $('#cfg-key').value.trim();
+  const apifyKey = $('#cfg-apify-key').value.trim();
   const template = $('#cfg-template').value;
+  const vagaTemplateAssunto = $('#cfg-vaga-assunto').value;
+  const vagaTemplateCorpo = $('#cfg-vaga-corpo').value;
   await fetch('/api/config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ serperApiKey: key, template }),
+    body: JSON.stringify({ serperApiKey: key, apifyApiKey: apifyKey, template, vagaTemplateAssunto, vagaTemplateCorpo }),
   });
   $('#cfg-key').value = '';
+  $('#cfg-apify-key').value = '';
   TEMPLATE = template;
+  VAGA_ASSUNTO = vagaTemplateAssunto;
+  VAGA_CORPO = vagaTemplateCorpo;
   await carregarConfig();
   fecharConfig();
   toast('Configurações salvas.');
+  if (VAGAS.length) renderVagas();
 }
 
 // ── eventos ───────────────────────────────────────────────────────
