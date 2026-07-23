@@ -108,6 +108,13 @@ async function entrar() {
     $('#cfg-key-status').innerHTML = cfg.temChave
       ? `<span class="cfg-ok">✓ chave salva (${cfg.chaveMascarada})</span>`
       : '⚠ nenhuma chave salva ainda';
+    $('#cfg-apify-key-status').innerHTML = cfg.temChaveApify
+      ? `<span class="cfg-ok">✓ token salvo (${cfg.chaveApifyMascarada})</span>`
+      : '';
+    VAGA_ASSUNTO = cfg.vagaTemplateAssunto || VAGA_ASSUNTO_PADRAO;
+    VAGA_CORPO = cfg.vagaTemplateCorpo || VAGA_CORPO_PADRAO;
+    $('#cfg-vaga-assunto').value = VAGA_ASSUNTO;
+    $('#cfg-vaga-corpo').value = VAGA_CORPO;
     esconderGate();
     await carregarLeads();
   } catch (e) {
@@ -429,16 +436,267 @@ function exportarCsv() {
   URL.revokeObjectURL(a.href);
 }
 
+// ══════════════════════════════════════════════════════════════════
+// Radar de Vagas (LinkedIn via Apify)
+// ══════════════════════════════════════════════════════════════════
+const SITUACAO_VAGA = {
+  aberta:       { label: 'Aberta',        prioridade: 3 },
+  desconhecido: { label: 'Não verificado', prioridade: 2 },
+  encerrada:    { label: 'Encerrada',     prioridade: 1 },
+};
+const STATUS_OPTS_VAGA = [
+  ['novo', 'Novo'],
+  ['candidatado', 'Candidatei-me'],
+  ['entrevista', 'Em entrevista'],
+  ['descartado', 'Descartado'],
+];
+const VAGA_ASSUNTO_PADRAO = 'Candidatura: {titulo} — {empresa}';
+const VAGA_CORPO_PADRAO =
+  'Olá!\n\nVi a vaga de *{titulo}* na {empresa} e tenho grande interesse em concorrer — ' +
+  'atuo como {cargo} nível {nivel}.\n\nSegue meu currículo em anexo. Fico à disposição para conversar!\n\nAbraço,';
+
+let VAGAS = [];
+let FILTRO_VAGA_SIT = 'TODOS';
+let FILTRO_VAGA_STATUS = 'TODOS';
+let BUSCA_VAGA_TXT = '';
+let VAGA_ASSUNTO = VAGA_ASSUNTO_PADRAO;
+let VAGA_CORPO = VAGA_CORPO_PADRAO;
+
+function montarEmailVaga(vaga) {
+  const troca = (txt) => (txt || '')
+    .replaceAll('{titulo}', vaga.titulo || '')
+    .replaceAll('{empresa}', vaga.empresa || '')
+    .replaceAll('{cargo}', vaga.cargo_busca || '')
+    .replaceAll('{nivel}', vaga.nivel || '');
+  return { assunto: troca(VAGA_ASSUNTO), corpo: troca(VAGA_CORPO) };
+}
+
+function corSitVaga(k) {
+  return { aberta: '#25d366', desconhecido: '#948a78', encerrada: '#ff5b38' }[k] || '#948a78';
+}
+
+const STATUS_CHIP_VAGA = [
+  ['TODOS', 'Todos', '#948a78'],
+  ['novo', 'Novas', '#948a78'],
+  ['candidatado', 'Candidatei-me', '#f5b13d'],
+  ['entrevista', 'Em entrevista', '#7ff2c0'],
+  ['descartado', 'Descartadas', '#6b6353'],
+];
+
+function montarChipsVagas() {
+  const cont = $('#chips-vagas-situacao');
+  if (!cont) return;
+  const contagens = { TODOS: VAGAS.length };
+  for (const k of Object.keys(SITUACAO_VAGA)) contagens[k] = VAGAS.filter((v) => v.situacao === k).length;
+  const defs = [['TODOS', 'Todas'], ...Object.entries(SITUACAO_VAGA).map(([k, v]) => [k, v.label])];
+  cont.innerHTML = '';
+  for (const [key, label] of defs) {
+    if (key !== 'TODOS' && !contagens[key]) continue;
+    const b = document.createElement('button');
+    b.className = 'chip' + (FILTRO_VAGA_SIT === key ? ' active' : '');
+    const dot = key === 'TODOS' ? '' : `<span class="dot" style="background:${corSitVaga(key)}"></span>`;
+    b.innerHTML = `${dot}${label} <span class="chip-count">${contagens[key]}</span>`;
+    b.onclick = () => { FILTRO_VAGA_SIT = key; renderVagas(); };
+    cont.appendChild(b);
+  }
+}
+
+function montarChipsStatusVagas() {
+  const cont = $('#chips-vagas-status');
+  if (!cont) return;
+  const contagens = { TODOS: VAGAS.length };
+  for (const [k] of STATUS_CHIP_VAGA) if (k !== 'TODOS') contagens[k] = VAGAS.filter((v) => (v.status || 'novo') === k).length;
+  cont.innerHTML = '<span class="chips-label">Status:</span>';
+  for (const [key, label, cor] of STATUS_CHIP_VAGA) {
+    if (key !== 'TODOS' && !contagens[key]) continue;
+    const b = document.createElement('button');
+    b.className = 'chip chip-st' + (FILTRO_VAGA_STATUS === key ? ' active' : '');
+    const dot = key === 'TODOS' ? '' : `<span class="dot" style="background:${cor}"></span>`;
+    b.innerHTML = `${dot}${label} <span class="chip-count">${contagens[key]}</span>`;
+    b.onclick = () => { FILTRO_VAGA_STATUS = key; renderVagas(); };
+    cont.appendChild(b);
+  }
+}
+
+function vagasVisiveis() {
+  let arr = VAGAS.slice();
+  if (FILTRO_VAGA_SIT !== 'TODOS') arr = arr.filter((v) => v.situacao === FILTRO_VAGA_SIT);
+  if (FILTRO_VAGA_STATUS !== 'TODOS') arr = arr.filter((v) => (v.status || 'novo') === FILTRO_VAGA_STATUS);
+  if (BUSCA_VAGA_TXT) {
+    const q = BUSCA_VAGA_TXT.toLowerCase();
+    arr = arr.filter((v) => (v.titulo || '').toLowerCase().includes(q) || (v.empresa || '').toLowerCase().includes(q));
+  }
+  arr.sort((a, b) =>
+    (SITUACAO_VAGA[b.situacao]?.prioridade || 0) - (SITUACAO_VAGA[a.situacao]?.prioridade || 0) ||
+    new Date(b.postada_em || b.criado_em) - new Date(a.postada_em || a.criado_em),
+  );
+  return arr;
+}
+
+function renderVagas() {
+  montarChipsVagas();
+  montarChipsStatusVagas();
+  const cont = $('#resultados-vagas');
+  const vazio = $('#vazio-vagas');
+  const toolbar = $('#toolbar-vagas');
+  cont.innerHTML = '';
+  if (!VAGAS.length) { vazio.hidden = false; toolbar.hidden = true; return; }
+  vazio.hidden = true;
+  toolbar.hidden = false;
+  const visiveis = vagasVisiveis();
+  visiveis.forEach((vaga, i) => cont.appendChild(cardVaga(vaga, i)));
+  if (!visiveis.length) {
+    cont.innerHTML = `<p style="color:var(--muted);grid-column:1/-1;padding:30px 4px">Nenhuma vaga neste filtro.</p>`;
+  }
+}
+
+function cardVaga(vaga, i) {
+  const el = $('#tpl-vaga').content.firstElementChild.cloneNode(true);
+  el.dataset.id = vaga.id;
+  el.style.animationDelay = `${Math.min(i * 35, 400)}ms`;
+
+  $('.lead-rank', el).textContent = String(i + 1).padStart(2, '0');
+  $('.lead-name', el).textContent = vaga.titulo || '(sem título)';
+  $('.lead-cat', el).textContent = [vaga.empresa, vaga.local].filter(Boolean).join(' · ');
+  $('.lead-stars', el).textContent = fmtData(vaga.postada_em) || '';
+
+  $('.lead-badge', el).innerHTML =
+    `<span class="badge badge-${vaga.situacao}"><span class="b-dot"></span>${SITUACAO_VAGA[vaga.situacao]?.label || vaga.situacao}</span>`;
+
+  const sig = $('.lead-signals', el);
+  const sinais = [
+    vaga.nivel ? `Nível: ${vaga.nivel}` : null,
+    vaga.tipo_contrato ? `Contrato: ${vaga.tipo_contrato}` : null,
+    vaga.salario ? `Salário: ${vaga.salario}` : null,
+    vaga.candidatos != null ? `${vaga.candidatos} candidatos até agora` : null,
+  ].filter(Boolean);
+  sinais.forEach((s) => { const li = document.createElement('li'); li.textContent = s; sig.appendChild(li); });
+
+  const site = $('.pill-site', el);
+  if (vaga.link) { site.href = vaga.link; site.hidden = false; }
+
+  const mail = $('.pill-mail', el);
+  const { assunto, corpo } = montarEmailVaga(vaga);
+  const destino = vaga.email_contato || '';
+  mail.href = `mailto:${destino}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
+  mail.title = vaga.email_contato ? `Rascunho para ${vaga.email_contato}` : 'Rascunho sem destinatário — a vaga não trouxe e-mail de contato, preencha na hora de enviar';
+  mail.hidden = false;
+
+  const sel = $('.lead-status', el);
+  sel.innerHTML = STATUS_OPTS_VAGA.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  sel.value = vaga.status || 'novo';
+  sel.addEventListener('change', () => {
+    vaga.status = sel.value;
+    api('vagas-update', { id: vaga.id, status: sel.value }).catch(() => toast('Não consegui salvar.', true));
+    montarChipsStatusVagas();
+  });
+
+  const noteBtn = $('.lead-note-btn', el);
+  const note = $('.lead-note', el);
+  note.value = vaga.notas || '';
+  if (vaga.notas) noteBtn.style.color = 'var(--amber)';
+  noteBtn.addEventListener('click', () => { note.hidden = !note.hidden; if (!note.hidden) note.focus(); });
+  note.addEventListener('blur', () => {
+    if (note.value !== (vaga.notas || '')) {
+      vaga.notas = note.value;
+      api('vagas-update', { id: vaga.id, notas: note.value }).catch(() => toast('Não consegui salvar.', true));
+      noteBtn.style.color = note.value ? 'var(--amber)' : '';
+    }
+  });
+
+  $('.lead-del', el).addEventListener('click', async () => {
+    if (!confirm(`Remover "${vaga.titulo}" da lista?`)) return;
+    try {
+      await api('vagas-delete', { id: vaga.id });
+      VAGAS = VAGAS.filter((v) => v.id !== vaga.id);
+      renderVagas();
+      toast('Vaga removida.');
+    } catch (e) { toast(e.message, true); }
+  });
+
+  return el;
+}
+
+async function carregarVagas() {
+  try {
+    VAGAS = await api('vagas');
+    renderVagas();
+  } catch { /* falha silenciosa — usuário ainda nem trocou de aba talvez */ }
+}
+
+async function buscarVagas(e) {
+  e.preventDefault();
+  const btn = $('#btn-buscar-vagas');
+  const niveis = [];
+  if ($('#v-nivel-pleno').checked) niveis.push('pleno');
+  if ($('#v-nivel-senior').checked) niveis.push('senior');
+
+  const corpo = {
+    cargo: $('#v-cargo').value.trim(),
+    localizacao: $('#v-local').value.trim() || 'Brasil',
+    horas: parseFloat($('#v-horas').value) || 8,
+    modalidade: $('#v-modalidade').value,
+    niveis,
+    rows: parseInt($('#v-rows').value) || 30,
+    checarAberta: $('#v-checar-aberta').checked,
+  };
+  if (!corpo.cargo) { toast('Preencha o cargo.', true); return; }
+
+  btn.classList.add('loading'); btn.disabled = true;
+  $('#console-hint-vagas').textContent = 'Buscando no LinkedIn via Apify… isso pode levar um minuto.';
+
+  try {
+    const dados = await api('vagas-search', corpo);
+    VAGAS = dados.vagas || [];
+    FILTRO_VAGA_SIT = 'TODOS';
+    FILTRO_VAGA_STATUS = 'TODOS';
+    renderVagas();
+    toast(dados.novasVagas > 0 ? `🎯 ${dados.novasVagas} vagas no radar!` : 'Busca concluída, nenhuma vaga encontrada.');
+    $('#console-hint-vagas').textContent = `${dados.encontradas} vagas encontradas no LinkedIn · ${dados.novasVagas} novas.`;
+  } catch (err) {
+    toast(err.message, true);
+    $('#console-hint-vagas').textContent = err.message;
+  } finally {
+    btn.classList.remove('loading'); btn.disabled = false;
+  }
+}
+
+function trocarAba(view) {
+  $('#tab-clientes').classList.toggle('active', view === 'clientes');
+  $('#tab-vagas').classList.toggle('active', view === 'vagas');
+  $('#view-clientes').hidden = view !== 'clientes';
+  $('#view-vagas').hidden = view !== 'vagas';
+  if (view === 'vagas' && !VAGAS.length) carregarVagas();
+}
+
+$('#tab-clientes').addEventListener('click', () => trocarAba('clientes'));
+$('#tab-vagas').addEventListener('click', () => trocarAba('vagas'));
+$('#form-vagas').addEventListener('submit', buscarVagas);
+$('#adv-toggle-vagas').addEventListener('click', () => {
+  const adv = $('#adv-vagas');
+  const t = $('#adv-toggle-vagas');
+  const aberto = adv.hidden;
+  adv.hidden = !aberto;
+  t.setAttribute('aria-expanded', String(aberto));
+});
+$('#search-vagas').addEventListener('input', (e) => { BUSCA_VAGA_TXT = e.target.value; renderVagas(); });
+
 // ── modal de config ───────────────────────────────────────────────
 function abrirConfig() { $('#modal-config').hidden = false; }
 function fecharConfig() { $('#modal-config').hidden = true; }
 async function salvarConfig() {
   const dados = {};
   const chave = $('#cfg-key').value.trim();
+  const apifyKey = $('#cfg-apify-key').value.trim();
   const template = $('#cfg-template').value;
+  const vagaTemplateAssunto = $('#cfg-vaga-assunto').value;
+  const vagaTemplateCorpo = $('#cfg-vaga-corpo').value;
   const novoPin = $('#cfg-senha').value.trim();
   if (chave) dados.serperKey = chave;
+  if (apifyKey) dados.apifyKey = apifyKey;
   if (template.trim()) dados.template = template;
+  if (vagaTemplateAssunto.trim()) dados.vagaTemplateAssunto = vagaTemplateAssunto;
+  if (vagaTemplateCorpo.trim()) dados.vagaTemplateCorpo = vagaTemplateCorpo;
   if (novoPin) {
     if (novoPin.length < 8) { toast('A senha precisa ter pelo menos 8 caracteres.', true); return; }
     dados.novoPin = novoPin;
@@ -447,13 +705,18 @@ async function salvarConfig() {
     await api('config-set', dados);
     if (novoPin) localStorage.setItem(PIN_KEY, novoPin);
     if (dados.template) TEMPLATE = dados.template;
-    $('#cfg-key').value = ''; $('#cfg-senha').value = '';
+    if (dados.vagaTemplateAssunto) VAGA_ASSUNTO = dados.vagaTemplateAssunto;
+    if (dados.vagaTemplateCorpo) VAGA_CORPO = dados.vagaTemplateCorpo;
+    $('#cfg-key').value = ''; $('#cfg-apify-key').value = ''; $('#cfg-senha').value = '';
     const cfg = await api('config-get');
     $('#cfg-key-status').innerHTML = cfg.temChave
       ? `<span class="cfg-ok">✓ chave salva (${cfg.chaveMascarada})</span>` : '';
+    $('#cfg-apify-key-status').innerHTML = cfg.temChaveApify
+      ? `<span class="cfg-ok">✓ token salvo (${cfg.chaveApifyMascarada})</span>` : '';
     fecharConfig();
     toast('Configurações salvas.');
     render(); // reflete template novo nos links de WhatsApp
+    if (VAGAS.length) renderVagas();
   } catch (e) { toast(e.message, true); }
 }
 

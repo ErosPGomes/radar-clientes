@@ -27,7 +27,7 @@ async function sha256(texto: string): Promise<string> {
 
 async function lerConfig() {
   const { data } = await supa.from('radar_config').select('*').eq('id', 1).maybeSingle();
-  return data ?? { id: 1, serper_key: null, template: '', pin_hash: null };
+  return data ?? { id: 1, serper_key: null, template: '', pin_hash: null, apify_key: null, vaga_template_assunto: '', vaga_template_corpo: '' };
 }
 
 // ---------------- Serper ----------------
@@ -164,6 +164,83 @@ async function emLotes<T, R>(itens: T[], limite: number, fn: (item: T, idx: numb
   return resultados;
 }
 
+// ---------------- vagas (LinkedIn via Apify) ----------------
+const GEO_ID_BRASIL = '106057199';
+const NIVEL_LINKEDIN: Record<string, string> = { estagio: '1', junior: '2', pleno: '3', senior: '4', diretor: '5', executivo: '6' };
+const MODALIDADE_LINKEDIN: Record<string, string> = { presencial: '1', remoto: '2', hibrido: '3' };
+
+// Sem aspas, a busca do LinkedIn é "fuzzy" e traz vaga de qualquer área que
+// compartilhe alguma palavra — mesmo problema que o Google dava.
+function frasesExatas(cargo: string): string {
+  return cargo
+    .split(/\s+(OR|AND)\s+/i)
+    .map((parte) => {
+      if (/^(OR|AND)$/i.test(parte)) return parte.toUpperCase();
+      const termo = parte.trim().replace(/^"|"$/g, '');
+      return termo ? `"${termo}"` : termo;
+    })
+    .join(' ');
+}
+
+function montarUrlLinkedIn(opts: { cargo: string; localizacao?: string; horas?: number; niveis?: string[]; modalidade?: string }): string {
+  const { cargo, localizacao, horas = 8, niveis = ['pleno', 'senior'], modalidade = 'remoto' } = opts;
+  const params = new URLSearchParams();
+  params.set('keywords', frasesExatas(cargo));
+  if (localizacao && /brasil/i.test(localizacao)) {
+    params.set('location', 'Brazil');
+    params.set('geoId', GEO_ID_BRASIL);
+  } else if (localizacao) {
+    params.set('location', localizacao);
+  }
+  params.set('f_TPR', `r${Math.max(1, Math.round(Number(horas) * 3600))}`);
+  const codigosNivel = niveis.map((n) => NIVEL_LINKEDIN[n]).filter(Boolean);
+  if (codigosNivel.length) params.set('f_E', codigosNivel.join(','));
+  if (modalidade && MODALIDADE_LINKEDIN[modalidade]) params.set('f_WT', MODALIDADE_LINKEDIN[modalidade]);
+  return `https://www.linkedin.com/jobs/search/?${params.toString()}`;
+}
+
+// deno-lint-ignore no-explicit-any
+async function buscarVagasApify(urlBusca: string, rows: number, apiKey: string): Promise<any[]> {
+  const resp = await fetch(
+    `https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ urls: [urlBusca], count: Math.max(10, Number(rows) || 30) }),
+      signal: AbortSignal.timeout(120000),
+    },
+  );
+  if (resp.status === 401 || resp.status === 403) {
+    throw new Error('Token da Apify inválido ou sem créditos. Confira em console.apify.com → Settings → API & Integrations.');
+  }
+  if (!resp.ok) throw new Error(`Apify respondeu com erro ${resp.status}.`);
+  return resp.json();
+}
+
+// LinkedIn não expõe "vaga ainda aberta" como campo — abrimos a página e
+// procuramos o aviso de encerramento.
+async function verificarVagaAberta(link: string | null | undefined): Promise<string> {
+  if (!link) return 'desconhecido';
+  try {
+    const resp = await fetch(link, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125 Safari/537.36' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!resp.ok) return 'desconhecido';
+    const html = await resp.text();
+    if (/n[aã]o (est[aá] mais )?aceit(a|ando) (mais )?candidatur|no longer accepting applications/i.test(html)) return 'encerrada';
+    return 'aberta';
+  } catch {
+    return 'desconhecido';
+  }
+}
+
+async function idDaVaga(v: { id?: string | number; link?: string; title?: string }): Promise<string> {
+  if (v.id) return String(v.id);
+  return (await sha256(String(v.link || v.title || Math.random()))).slice(0, 12);
+}
+
 // ---------------- handler ----------------
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
@@ -203,13 +280,20 @@ Deno.serve(async (req: Request) => {
         return json({
           temChave: Boolean(cfg.serper_key),
           chaveMascarada: cfg.serper_key ? `${String(cfg.serper_key).slice(0, 6)}••••••••` : '',
+          temChaveApify: Boolean(cfg.apify_key),
+          chaveApifyMascarada: cfg.apify_key ? `${String(cfg.apify_key).slice(0, 10)}••••••••` : '',
           template: cfg.template || '',
+          vagaTemplateAssunto: cfg.vaga_template_assunto || '',
+          vagaTemplateCorpo: cfg.vaga_template_corpo || '',
         });
 
       case 'config-set': {
         const patch: Record<string, unknown> = { id: 1 };
         if (typeof body.serperKey === 'string' && (body.serperKey as string).trim()) patch.serper_key = (body.serperKey as string).trim();
+        if (typeof body.apifyKey === 'string' && (body.apifyKey as string).trim()) patch.apify_key = (body.apifyKey as string).trim();
         if (typeof body.template === 'string' && (body.template as string).trim()) patch.template = body.template;
+        if (typeof body.vagaTemplateAssunto === 'string' && (body.vagaTemplateAssunto as string).trim()) patch.vaga_template_assunto = body.vagaTemplateAssunto;
+        if (typeof body.vagaTemplateCorpo === 'string' && (body.vagaTemplateCorpo as string).trim()) patch.vaga_template_corpo = body.vagaTemplateCorpo;
         if (typeof body.novoPin === 'string' && (body.novoPin as string).length >= 8) patch.pin_hash = await sha256(body.novoPin as string);
         const { error } = await supa.from('radar_config').upsert(patch);
         if (error) return json({ erro: error.message }, 500);
@@ -241,6 +325,96 @@ Deno.serve(async (req: Request) => {
         const { error } = await supa.from('radar_leads').delete().eq('id', String(body.id || ''));
         if (error) return json({ erro: error.message }, 500);
         return json({ ok: true });
+      }
+
+      case 'vagas': {
+        const { data, error } = await supa.from('radar_vagas').select('*').order('criado_em', { ascending: false });
+        if (error) return json({ erro: error.message }, 500);
+        return json(data);
+      }
+
+      case 'vagas-update': {
+        const id = String(body.id || '');
+        const patch: Record<string, unknown> = {};
+        if (typeof body.status === 'string') patch.status = body.status;
+        if (typeof body.notas === 'string') patch.notas = body.notas;
+        const { error } = await supa.from('radar_vagas').update(patch).eq('id', id);
+        if (error) return json({ erro: error.message }, 500);
+        return json({ ok: true });
+      }
+
+      case 'vagas-delete': {
+        const { error } = await supa.from('radar_vagas').delete().eq('id', String(body.id || ''));
+        if (error) return json({ erro: error.message }, 500);
+        return json({ ok: true });
+      }
+
+      case 'vagas-search': {
+        if (!cfg.apify_key) return json({ erro: 'Configure seu token da Apify primeiro (Configurações).' }, 400);
+        const cargo = String(body.cargo || '').trim();
+        if (!cargo) return json({ erro: 'Informe o cargo (ex.: designer gráfico, diretor de arte).' }, 400);
+        const localizacao = String(body.localizacao || 'Brasil');
+        const horas = Number(body.horas ?? 8);
+        const niveis = Array.isArray(body.niveis) ? (body.niveis as string[]) : ['pleno', 'senior'];
+        const modalidade = String(body.modalidade || 'remoto');
+        const rows = Number(body.rows) || 30;
+        const checarAberta = Boolean(body.checarAberta ?? true);
+
+        const urlBusca = montarUrlLinkedIn({ cargo, localizacao, horas, niveis, modalidade });
+        const itens = await buscarVagasApify(urlBusca, rows, cfg.apify_key);
+
+        const vistos = new Set<string>();
+        const unicas: Record<string, unknown>[] = [];
+        for (const v of (itens || [])) {
+          const id = await idDaVaga(v);
+          if (!vistos.has(id)) { vistos.add(id); unicas.push({ ...v, _id: id }); }
+        }
+
+        const preparadas = unicas.map((v) => ({
+          id: v._id as string,
+          titulo: (v.title as string) || '',
+          empresa: (v.companyName as string) || '',
+          local: (v.location as string) || '',
+          link: (v.link as string) || '',
+          postada_em: (v.postedAt as string) || null,
+          nivel: (v.seniorityLevel as string) || '',
+          tipo_contrato: (v.employmentType as string) || '',
+          candidatos: v.applicantsCount != null ? String(v.applicantsCount) : null,
+          salario: Array.isArray(v.salaryInfo) ? (v.salaryInfo as string[]).join(' – ') : ((v.salaryInfo as string) || ''),
+          descricao: (v.descriptionText as string) || '',
+          email_contato: filtrarEmails((v.descriptionText as string) || '')[0] || null,
+          situacao: 'desconhecido',
+          cargo_busca: cargo,
+        }));
+
+        if (checarAberta) {
+          await emLotes(preparadas, 5, async (vaga) => {
+            (vaga as Record<string, unknown>).situacao = await verificarVagaAberta(vaga.link);
+            return vaga;
+          });
+        }
+
+        const ids = preparadas.map((v) => v.id);
+        const { data: existentes } = ids.length
+          ? await supa.from('radar_vagas').select('id, status, notas, criado_em').in('id', ids)
+          : { data: [] as Record<string, unknown>[] };
+        const porId = new Map((existentes || []).map((e: Record<string, unknown>) => [e.id as string, e]));
+        const linhas = preparadas.map((v) => {
+          const ex = porId.get(v.id);
+          return {
+            ...v,
+            status: (ex?.status as string) || 'novo',
+            notas: (ex?.notas as string) ?? null,
+            criado_em: (ex?.criado_em as string) || new Date().toISOString(),
+          };
+        });
+        if (linhas.length) {
+          const { error } = await supa.from('radar_vagas').upsert(linhas);
+          if (error) return json({ erro: error.message }, 500);
+        }
+
+        const { data: todas } = await supa.from('radar_vagas').select('*').order('criado_em', { ascending: false });
+        return json({ encontradas: unicas.length, novasVagas: preparadas.length, vagas: todas || [] });
       }
 
       case 'search': {

@@ -89,7 +89,13 @@
     </div>
   </header>
 
-  <main class="wrap">
+  <!-- ░░ Abas ░░ -->
+  <nav class="tabbar">
+    <button class="tab active" id="tab-clientes" data-view="clientes">Radar de Clientes</button>
+    <button class="tab" id="tab-vagas" data-view="vagas">Radar de Vagas</button>
+  </nav>
+
+  <main class="wrap" id="view-clientes">
     <!-- ░░ Console de busca ░░ -->
     <section class="console">
       <div class="console-glow" aria-hidden="true"></div>
@@ -169,6 +175,89 @@
     </section>
   </main>
 
+  <main class="wrap" id="view-vagas" hidden>
+    <!-- ░░ Console de busca de vagas ░░ -->
+    <section class="console">
+      <div class="console-glow" aria-hidden="true"></div>
+      <form id="form-vagas" class="console-form">
+        <div class="field field-grow">
+          <label for="v-cargo">Cargo</label>
+          <input id="v-cargo" name="cargo" placeholder="designer gráfico OR diretor de arte" autocomplete="off" required />
+        </div>
+        <div class="field field-grow">
+          <label for="v-local">Local</label>
+          <input id="v-local" name="local" placeholder="Brasil" autocomplete="off" value="Brasil" />
+        </div>
+        <button type="submit" class="btn btn-signal" id="btn-buscar-vagas">
+          <span class="btn-radar" aria-hidden="true"></span>
+          <span class="btn-buscar-label">Buscar vagas</span>
+        </button>
+
+      <button type="button" class="adv-toggle" id="adv-toggle-vagas" aria-expanded="false">
+        <svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+        Filtros avançados
+      </button>
+
+      <div class="adv" id="adv-vagas" hidden>
+        <div class="field field-sm">
+          <label for="v-horas">Postada há até (horas)</label>
+          <input id="v-horas" name="horas" type="number" min="1" max="720" value="8" />
+        </div>
+        <div class="field field-sm">
+          <label for="v-modalidade">Modalidade</label>
+          <select id="v-modalidade">
+            <option value="remoto" selected>Remoto</option>
+            <option value="hibrido">Híbrido</option>
+            <option value="presencial">Presencial</option>
+            <option value="">Qualquer</option>
+          </select>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="v-nivel-pleno" checked />
+          <span>Pleno</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="v-nivel-senior" checked />
+          <span>Sênior</span>
+        </label>
+        <div class="field field-sm">
+          <label for="v-rows">Máx. de vagas</label>
+          <input id="v-rows" name="rows" type="number" min="10" max="200" value="30" />
+        </div>
+        <label class="check">
+          <input type="checkbox" id="v-checar-aberta" checked />
+          <span>Checar se ainda está aberta</span>
+        </label>
+      </div>
+      </form>
+      <div class="console-hint" id="console-hint-vagas"></div>
+    </section>
+
+    <!-- ░░ Barra de filtros de resultado ░░ -->
+    <section class="toolbar" id="toolbar-vagas" hidden>
+      <div class="chips" id="chips-vagas-situacao"></div>
+      <div class="chips chips-status" id="chips-vagas-status"></div>
+      <div class="toolbar-right">
+        <input type="search" id="search-vagas" class="search-input" placeholder="Filtrar por título ou empresa…" />
+      </div>
+    </section>
+
+    <!-- ░░ Resultados ░░ -->
+    <section id="resultados-vagas" class="grid-leads"></section>
+
+    <!-- ░░ Estado vazio ░░ -->
+    <section id="vazio-vagas" class="empty">
+      <div class="empty-radar" aria-hidden="true">
+        <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+        <span class="sweep"></span>
+        <span class="blip blip-1"></span><span class="blip blip-2"></span><span class="blip blip-3"></span>
+      </div>
+      <h2 class="empty-title">Nenhuma vaga no radar ainda</h2>
+      <p class="empty-sub">Informe o <strong>cargo</strong> e o <strong>local</strong> acima. O radar varre o LinkedIn (via Apify) e destaca as vagas mais recentes — checando se ainda estão abertas.</p>
+      <p class="empty-note" id="empty-note-vagas"></p>
+    </section>
+  </main>
+
   <!-- ░░ Modal de configuração ░░ -->
   <div class="modal-backdrop" id="modal-config" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cfg-title">
@@ -179,6 +268,23 @@
         <label for="cfg-key">Chave da Serper API</label>
         <input id="cfg-key" type="password" placeholder="deixe em branco para manter a atual" autocomplete="off" />
         <p class="cfg-help">Crie grátis em <a href="https://serper.dev" target="_blank" rel="noopener">serper.dev</a>. <span id="cfg-key-status"></span></p>
+      </div>
+
+      <div class="cfg-block">
+        <label for="cfg-apify-key">Token da Apify (Radar de Vagas)</label>
+        <input id="cfg-apify-key" type="password" placeholder="cole aqui seu token (fica salvo na nuvem)" autocomplete="off" />
+        <p class="cfg-help">Pegue em <a href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener">console.apify.com</a>. <span id="cfg-apify-key-status"></span></p>
+      </div>
+
+      <div class="cfg-block">
+        <label for="cfg-vaga-assunto">Assunto do e-mail de candidatura</label>
+        <input id="cfg-vaga-assunto" type="text" />
+      </div>
+
+      <div class="cfg-block">
+        <label for="cfg-vaga-corpo">Mensagem padrão do e-mail de candidatura</label>
+        <textarea id="cfg-vaga-corpo" rows="6"></textarea>
+        <p class="cfg-help">Variáveis: <code>{titulo}</code> · <code>{empresa}</code> · <code>{cargo}</code> · <code>{nivel}</code>. O botão só abre o rascunho no seu app de e-mail — anexe o currículo e revise antes de enviar.</p>
       </div>
 
       <div class="cfg-block">
@@ -259,6 +365,43 @@
         <button class="lead-del" title="Remover lead">🗑</button>
       </footer>
       <textarea class="lead-note" placeholder="Anotações sobre este contato…" hidden></textarea>
+    </article>
+  </template>
+
+  <template id="tpl-vaga">
+    <article class="lead" data-id="">
+      <div class="lead-rank"></div>
+      <header class="lead-head">
+        <div class="lead-id">
+          <h3 class="lead-name"></h3>
+          <p class="lead-cat"></p>
+        </div>
+        <div class="lead-score">
+          <span class="lead-stars"></span>
+        </div>
+      </header>
+
+      <div class="lead-badge"></div>
+
+      <ul class="lead-signals"></ul>
+
+      <div class="lead-contact">
+        <a class="pill pill-site" target="_blank" rel="noopener" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></svg>
+          Ver vaga
+        </a>
+        <a class="pill pill-mail" hidden>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
+          Candidatar por e-mail
+        </a>
+      </div>
+
+      <footer class="lead-foot">
+        <select class="lead-status"></select>
+        <button class="lead-note-btn" title="Anotações">✎ nota</button>
+        <button class="lead-del" title="Remover vaga">🗑</button>
+      </footer>
+      <textarea class="lead-note" placeholder="Anotações sobre esta vaga…" hidden></textarea>
     </article>
   </template>
 
